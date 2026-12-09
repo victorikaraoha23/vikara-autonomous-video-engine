@@ -9,3 +9,10 @@ out/
 renders/
 .env
 .DS_Store
+data/
+*.db
+*.sqlite3
+.pytest_cache/
+__pycache__/
+*.egg-info/
+nohup.out

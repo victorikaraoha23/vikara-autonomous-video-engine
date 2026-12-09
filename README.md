@@ -1,77 +1,87 @@
 # Vikara Autonomous Video Engine
 
-A local-first prototype that turns a plain-text script into an animated MP4.
+An AI-directed video-production engine: a topic, script, or brief goes in; a finished,
+quality-checked MP4 comes out. Built as a modular production system — AI plans and directs,
+deterministic scene code renders, automated QA evaluates, orchestration manages retries.
 
-## Prototype architecture
+See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
 
-- **FastAPI**: job API and orchestration boundary.
-- **Remotion**: deterministic animated composition.
-- **Local filesystem**: prototype job/output storage.
-- **n8n**: calls the API later; it does not render video.
-- **Modal**: deployment target after local rendering is proven.
+## Status: Phase 1 — foundation
 
-We intentionally do not vendor/fork Remotion, Blender, Three.js, Motion Canvas, or FFmpeg. They remain external tools/dependencies; combining their source trees creates licensing, update, build, and maintenance problems.
+- **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
+  event history. SQLite fallback for local development.
+- **Remotion** render path from the original prototype, now DB-backed with a validated job
+  state machine, idempotency keys, cancel/retry endpoints, and checksummed outputs.
+- **Docker Compose** environment (api, worker, postgres, redis) for the sandbox VM.
+- Structured JSON logging, optional API-key auth, Alembic migrations.
+
+Next phases: rendering core hardening (Blender + FFmpeg, Phase 2), Redis-backed workers with
+crash recovery (Phase 3), AI director (Phase 4).
 
 ## Requirements
 
-- Node.js 20+
+- Node.js 20+ (Remotion rendering)
 - Python 3.11+
-- npm
+- Docker (for the Compose environment)
 
-## Run locally (Windows)
+## Run locally
 
-### 1. Install Remotion
+### 1. Install dependencies
 
-```powershell
-cd remotion
-npm install
-```
-
-### 2. Start the API in another terminal
-
-```powershell
-cd api
-python -m venv .venv
-.venv\Scripts\Activate.ps1
+```bash
+cd remotion && npm install
+cd ../api && python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
 ```
 
-### 3. Submit a script
+### 2. Configure the environment
 
-```powershell
-$body = @{
-  title = "Vikara: From Idea to Motion"
-  script = "Ideas become stories. Stories become motion. This is the first Vikara video."
-} | ConvertTo-Json
-
-Invoke-RestMethod -Uri http://localhost:8000/jobs -Method Post -ContentType "application/json" -Body $body
+```bash
+cp .env.example .env
+# edit .env — the SQLite defaults work with no changes
 ```
 
-Poll the returned job ID at `GET /jobs/{job_id}`. When completed, open `GET /jobs/{job_id}/video`.
+### 3. Start the API
 
-## v0 scope
+```bash
+uvicorn api.app.main:app --reload --port 8000
+```
 
-- Plain script input.
-- Deterministic sentence-to-scene splitting.
-- Animated title/text scenes.
-- Portrait 1080x1920 composition at 30fps.
-- MP4 output.
-- Job status and video retrieval.
+### 4. Submit a script
 
-## Deliberate exclusions
+```bash
+curl -s -X POST http://localhost:8000/v1/jobs \
+  -H 'Content-Type: application/json' \
+  -d '{"title": "Vikara: From Idea to Motion",
+       "script": "Ideas become stories. Stories become motion. This is the first Vikara video."}'
+```
 
-No database, object storage, AI model, voice generation, music generation, Blender, Three.js, Motion Canvas, Rive, or publishing integration yet. We add these after proving the first render path.
+Poll `GET /v1/jobs/{job_id}`, then download `GET /v1/jobs/{job_id}/video` when completed.
 
-## API
+Other endpoints: `/v1/jobs/{id}/events`, `/v1/jobs/{id}/cancel`, `/v1/jobs/{id}/retry`,
+`/v1/jobs/{id}/result`, `/v1/health`, `/v1/ready`. The legacy `/jobs` and `/health` paths from
+the original prototype still work.
 
-- `GET /health`
-- `POST /jobs` with `{ "script": "...", "title": "..." }`
-- `GET /jobs/{job_id}`
-- `GET /jobs/{job_id}/video`
+### Run with Docker Compose (PostgreSQL + Redis)
 
-## Important prototype limitations
+```bash
+cp .env.example .env
+# set POSTGRES_PASSWORD and VIKARA_DATABASE_URL in .env
+docker compose up --build
+```
 
-The API starts a local Remotion render subprocess in a background thread and keeps job state in process memory plus local JSON files. This is suitable for local prototyping only. Before Modal deployment, move rendering to isolated workers, persist job state, upload outputs to object storage, secure the API, and add cancellation/timeouts and robust recovery.
+## Development
 
-Remotion has its own licensing terms. Verify the current licence and commercial eligibility before monetised/commercial use.
+```bash
+python -m pytest            # unit + integration tests (SQLite, no external services)
+alembic upgrade head        # apply migrations to a fresh database
+```
+
+## Prototype limitations
+
+Job rendering still runs in a background thread inside the API process; Phase 3 moves it to
+Redis-backed workers. Before production: object storage for artifacts, secured callbacks to
+n8n, and full QA.
+
+Remotion has its own licensing terms. Verify the current licence and commercial eligibility
+before monetised/commercial use.
