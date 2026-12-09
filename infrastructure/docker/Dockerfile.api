@@ -6,6 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN groupadd --system vikara && useradd --system --gid vikara --create-home vikara
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu-core ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /srv/vikara
 
 COPY api/requirements.txt /srv/vikara/api/requirements.txt

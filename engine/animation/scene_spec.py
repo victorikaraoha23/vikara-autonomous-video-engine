@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+from typing import Literal, Union
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+SUPPORTED_FPS = {24, 25, 30, 60}
+MAX_SCENES = 60
+MAX_SCENE_DURATION_SECONDS = 60.0
+MIN_DIMENSION = 64
+MAX_DIMENSION = 4096
+
+
+class TypographyScene(BaseModel):
+    """2D animated text scene rendered with Remotion."""
+
+    type: Literal["remotion_typography"] = "remotion_typography"
+    scene_id: str = Field(pattern=r"^scene_[0-9a-zA-Z_]{1,63}$")
+    duration_seconds: float = Field(gt=0, le=MAX_SCENE_DURATION_SECONDS)
+    title: str = Field(min_length=1, max_length=300)
+    subtitle: str | None = Field(default=None, max_length=300)
+    background: Literal["dark", "light", "gradient"] = "gradient"
+    animation: Literal["fade_up", "typewriter", "zoom"] = "fade_up"
+
+
+class BlenderObject(BaseModel):
+    asset_id: str = Field(pattern=r"^[0-9a-zA-Z_]{1,63}$")
+    geometry: Literal["torus_knot", "icosphere", "cube", "cylinder"] = "icosphere"
+    position: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    scale: float = Field(default=1.0, gt=0, le=100)
+    color: str = Field(default="#df1377", pattern=r"^#[0-9a-fA-F]{6}$")
+    spin: Literal["none", "clockwise", "counter_clockwise"] = "clockwise"
+
+
+class CameraMotion(BaseModel):
+    movement: Literal["static", "dolly_in", "orbit"] = "dolly_in"
+    start_distance: float = Field(default=8.0, gt=0, le=100)
+    end_distance: float = Field(default=5.0, gt=0, le=100)
+
+    @model_validator(mode="after")
+    def check_distances(self) -> CameraMotion:
+        if self.movement == "dolly_in" and self.end_distance >= self.start_distance:
+            raise ValueError("dolly_in requires end_distance < start_distance")
+        if self.movement == "orbit" and self.start_distance != self.end_distance:
+            raise ValueError("orbit requires equal start and end distances")
+        return self
+
+
+class LightingPreset(BaseModel):
+    preset: Literal["studio_soft", "cinematic_dark", "bright_ambient"] = "studio_soft"
+    key_light_energy: float = Field(default=1000.0, gt=0, le=100000)
+
+
+class BlenderRenderSettings(BaseModel):
+    engine: Literal["CYCLES", "BLENDER_WORKBENCH"] = "CYCLES"
+    samples: int = Field(default=32, ge=1, le=4096)
+
+
+class BlenderScene(BaseModel):
+    """3D scene built from a trusted template, never from generated code."""
+
+    type: Literal["blender_3d"] = "blender_3d"
+    scene_id: str = Field(pattern=r"^scene_[0-9a-zA-Z_]{1,63}$")
+    duration_seconds: float = Field(gt=0, le=MAX_SCENE_DURATION_SECONDS)
+    template: Literal["abstract_object_animation"] = "abstract_object_animation"
+    visual_goal: str = Field(min_length=3, max_length=500)
+    background_color: str = Field(default="#101014", pattern=r"^#[0-9a-fA-F]{6}$")
+    objects: list[BlenderObject] = Field(min_length=1, max_length=10)
+    camera: CameraMotion = CameraMotion()
+    lighting: LightingPreset = LightingPreset()
+    render: BlenderRenderSettings = BlenderRenderSettings()
+
+
+Scene = Union[TypographyScene, BlenderScene]
+
+
+class VideoSpec(BaseModel):
+    """A complete, deterministic production plan: scene list plus delivery settings."""
+
+    spec_version: Literal["1"] = "1"
+    title: str = Field(default="A short story", max_length=200)
+    width: int = Field(gt=0, le=4096)
+    height: int = Field(gt=0, le=4096)
+    fps: int
+    scenes: list[Scene] = Field(min_length=1, max_length=MAX_SCENES)
+
+    @field_validator("fps")
+    @classmethod
+    def fps_supported(cls, value: int) -> int:
+        if value not in SUPPORTED_FPS:
+            raise ValueError(f"fps must be one of {sorted(SUPPORTED_FPS)}")
+        return value
+
+    @model_validator(mode="after")
+    def check_resolution(self) -> VideoSpec:
+        for name, value in (("width", self.width), ("height", self.height)):
+            if value % 2 != 0:
+                raise ValueError(f"{name} must be an even number for H.264 encoding")
+            if not MIN_DIMENSION <= value <= MAX_DIMENSION:
+                raise ValueError(
+                    f"{name} must be between {MIN_DIMENSION} and {MAX_DIMENSION}"
+                )
+        return self
