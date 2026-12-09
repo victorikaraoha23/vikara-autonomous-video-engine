@@ -87,3 +87,40 @@ When `VIKARA_API_KEY` is set, all `/v1/jobs` endpoints require the `X-API-Key` h
 - `python -m pytest` — 28 tests (state machine, script splitting, repositories, API, auth).
 - `alembic upgrade head` / `downgrade base` verified against a fresh database.
 - Boot smoke test: `/v1/health`, `/v1/ready`, job creation, idempotency replay, structured logs.
+
+## Phase 2 — Rendering core (current)
+
+Phase 2 adds the deterministic rendering core that a validated scene plan flows through:
+
+```
+VideoSpec (Pydantic-validated)
+  └─ engine/animation/timeline.py ── master timeline (frames per scene)
+       ├─ remotion_typography scenes ── Remotion "SceneClip" composition
+       ├─ blender_3d scenes ── trusted Blender template (blender/scripts/build_and_render.py)
+       └─ engine/rendering/ffmpeg.py ── normalise → concat → thumbnail → ffprobe verification
+            └─ final.mp4 + thumbnail.jpg + manifest.json
+```
+
+Key decisions:
+
+- **Controlled scene specification.** `engine/animation/scene_spec.py` defines the only way to
+  describe a video: scene types (`remotion_typography`, `blender_3d`), allowed geometries,
+  camera moves, lighting presets, render engines, fps/resolution bounds. The AI director
+  (Phase 4) will emit exactly this JSON; nothing else executes.
+- **Trusted Blender template, no generated code.** Blender builds scenes from data via
+  `blender/scripts/build_and_render.py` (Cycles CPU or Workbench, H.264 output). Blender path is
+  configured with `VIKARA_BLENDER_PATH`; optional `VIKARA_RENDERER_LIB_PATH` supplies extra
+  shared libraries and `VIKARA_FONTCONFIG_PATH` supplies fonts for headless Chromium on
+  minimal hosts.
+- **Per-scene clips, then deterministic assembly.** Each scene renders to its own MP4, is
+  normalised to the target resolution/fps/pixel format, and clips are concatenated with the
+  ffmpeg concat demuxer. A manifest (timeline, probed metadata, per-scene renderer, checksum)
+  is written next to the final MP4.
+- **Spec-mode jobs.** `POST /v1/jobs` accepts either `script` (legacy deterministic split) or a
+  full `spec`; `engine/rendering/dispatcher.py` routes to the matching render path. Job results
+  expose the timeline and probed metadata.
+
+Verification (Phase 2): real mixed 2D/3D render test — Remotion typography + Blender Cycles +
+Remotion typography assembled into a valid 3.0 s H.264 MP4 (verified with ffprobe and frame
+inspection), plus ffmpeg wrapper tests on synthetic clips. These integration tests auto-skip
+when Blender/Remotion/ffmpeg are not installed.

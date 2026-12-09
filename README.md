@@ -6,17 +6,20 @@ deterministic scene code renders, automated QA evaluates, orchestration manages 
 
 See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
 
-## Status: Phase 1 — foundation
+## Status: Phase 2 — rendering core
 
 - **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
   event history. SQLite fallback for local development.
 - **Remotion** render path from the original prototype, now DB-backed with a validated job
   state machine, idempotency keys, cancel/retry endpoints, and checksummed outputs.
+- **Mixed 2D/3D rendering core**: validated `VideoSpec` scene plans drive Remotion typography
+  scenes, headless **Blender** 3D scenes (trusted templates, no generated code), and an
+  **FFmpeg** packaging pipeline (normalise → concat → thumbnail, with ffprobe verification).
 - **Docker Compose** environment (api, worker, postgres, redis) for the sandbox VM.
 - Structured JSON logging, optional API-key auth, Alembic migrations.
 
-Next phases: rendering core hardening (Blender + FFmpeg, Phase 2), Redis-backed workers with
-crash recovery (Phase 3), AI director (Phase 4).
+Next phases: Redis-backed workers with crash recovery (Phase 3), AI director (Phase 4),
+asset production (Phase 5).
 
 ## Requirements
 

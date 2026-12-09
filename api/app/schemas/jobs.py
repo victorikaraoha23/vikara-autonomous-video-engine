@@ -1,12 +1,21 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from engine.animation.scene_spec import VideoSpec
 
 
 class CreateJobRequest(BaseModel):
-    script: str = Field(min_length=10, max_length=12000)
+    script: str | None = Field(default=None, min_length=10, max_length=12000)
+    spec: VideoSpec | None = None
     title: str = Field(default="A short story", max_length=120)
     idempotency_key: str | None = Field(default=None, max_length=128)
+
+    @model_validator(mode="after")
+    def require_script_or_spec(self) -> CreateJobRequest:
+        if self.spec is None and self.script is None:
+            raise ValueError("Either 'script' or 'spec' must be provided")
+        return self
 
 
 class CreateJobResponse(BaseModel):

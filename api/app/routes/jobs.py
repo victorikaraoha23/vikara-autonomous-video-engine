@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import uuid
 from pathlib import Path
 
@@ -19,7 +20,8 @@ from api.app.schemas.jobs import (
 from engine.database.models import Job
 from engine.database.repositories import JobRepository
 from engine.orchestration.state_machine import is_terminal, validate_transition
-from engine.rendering.remotion_renderer import render_job, split_script
+from engine.rendering.dispatcher import render_job
+from engine.rendering.remotion_renderer import split_script
 
 router = APIRouter(dependencies=[Depends(require_api_key)])
 
@@ -62,7 +64,8 @@ def create_job(payload: CreateJobRequest, repo: JobRepository = Depends(get_job_
         stage="render",
         title=payload.title,
         request=payload.model_dump(),
-        scenes=split_script(payload.script),
+        spec=payload.spec.model_dump() if payload.spec else None,
+        scenes=split_script(payload.script) if payload.script else [],
     )
     repo.create(job)
     _spawn_render(job_id)
@@ -126,15 +129,22 @@ def get_result(job_id: str, repo: JobRepository = Depends(get_job_repository)):
         raise HTTPException(404, "Job not found")
     if job.status != "completed":
         raise HTTPException(409, f"Job is not completed (status: {job.status})")
-    return {
+    result = {
         "job_id": job.id,
         "status": job.status,
         "title": job.title,
-        "duration_estimate_seconds": round(len(job.scenes) * 6, 1),
         "video_url": f"/v1/jobs/{job.id}/video",
         "output_checksum": job.output_checksum,
         "renderer_version": job.renderer_version,
     }
+    manifest_path = Path(job.output_file or "").parent / "manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        result["timeline"] = manifest.get("timeline")
+        result["probed"] = manifest.get("probed")
+    else:
+        result["duration_estimate_seconds"] = round(len(job.scenes) * 6, 1)
+    return result
 
 
 @router.get("/jobs/{job_id}/video")

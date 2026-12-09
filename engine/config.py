@@ -33,6 +33,19 @@ class Settings(BaseSettings):
 
     redis_url: str = Field(default="redis://localhost:6379/0")
 
+    blender_path: str | None = Field(
+        default=None,
+        description="Path to a headless Blender binary; defaults to PATH lookup.",
+    )
+    renderer_lib_path: str | None = Field(
+        default=None,
+        description="Optional directory added to LD_LIBRARY_PATH for Blender/Chromium subprocesses.",
+    )
+    fontconfig_path: str | None = Field(
+        default=None,
+        description="Optional FONTCONFIG_PATH for headless Chromium on hosts without system fonts.",
+    )
+
     render_timeout_seconds: int = Field(default=1800, ge=1)
 
 

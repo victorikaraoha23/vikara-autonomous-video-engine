@@ -136,3 +136,39 @@ def test_api_key_enforced_when_configured(client: TestClient, monkeypatch):
         )
     finally:
         get_settings().api_key = None
+
+
+SPEC = {
+    "title": "Spec mode",
+    "width": 320,
+    "height": 568,
+    "fps": 30,
+    "scenes": [
+        {
+            "type": "remotion_typography",
+            "scene_id": "scene_001",
+            "duration_seconds": 1.0,
+            "title": "Spec mode works.",
+        }
+    ],
+}
+
+
+def test_create_job_with_spec_persists_spec(client: TestClient):
+    response = client.post("/v1/jobs", json={"spec": SPEC})
+    assert response.status_code == 202
+    job_id = response.json()["job_id"]
+    status = client.get(f"/v1/jobs/{job_id}")
+    assert status.status_code == 200
+    assert status.json()["scenes"] == []
+
+
+def test_create_job_requires_script_or_spec(client: TestClient):
+    response = client.post("/v1/jobs", json={"title": "empty"})
+    assert response.status_code == 422
+
+
+def test_create_job_rejects_invalid_spec(client: TestClient):
+    bad = dict(SPEC, fps=90)
+    response = client.post("/v1/jobs", json={"spec": bad})
+    assert response.status_code == 422
