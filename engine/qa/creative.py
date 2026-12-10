@@ -1,11 +1,9 @@
-"""Creative QA: vision review of sampled frames, scoring, and acceptance policy.
+"""Creative QA: sampled-frame vision review, strict scoring, and acceptance policy.
 
-The reviewer receives the actual rendered frames (when the configured provider
-supports vision) together with the scene plan and narration, returns category
-scores and tiered findings, and a deterministic Python scorecard applies the
-acceptance policy: no blocking findings, overall >= 85, every category >= 80.
-Frame sampling and the contact sheet are deterministic ffmpeg work, so the
-artifacts exist for human review regardless of the AI verdict.
+The reviewer receives multiple real frames per scene, including scene edges,
+together with the scene plan and narration. The deterministic scorecard fails
+closed: every category must be present and within range, all critical findings
+block acceptance, and a vision review is mandatory for production acceptance.
 """
 
 from __future__ import annotations
@@ -16,7 +14,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StrictInt, ValidationError, field_validator
 
 from engine.animation.scene_spec import VideoSpec
 from engine.animation.timeline import MasterTimeline
@@ -28,6 +26,8 @@ from engine.rendering.ffmpeg import _tool_paths
 logger = logging.getLogger(__name__)
 
 REVIEW_ATTEMPTS = 2
+FRAMES_PER_SCENE = 3
+DEFAULT_MAX_FRAMES = 24
 
 CATEGORY_WEIGHTS: dict[str, float] = {
     "brand_consistency": 0.15,
@@ -36,7 +36,7 @@ CATEGORY_WEIGHTS: dict[str, float] = {
     "motion_quality": 0.10,
     "storytelling_relevance": 0.15,
     "scene_variety": 0.10,
-    "audio_quality": 0.10,
+    "audio_delivery_integrity": 0.10,
     "caption_quality": 0.05,
     "technical_integrity": 0.10,
 }
@@ -60,9 +60,20 @@ class CreativeFinding(BaseModel):
 class CreativeReview(BaseModel):
     passed: bool
     summary: str = Field(default="", max_length=2000)
-    categories: dict[str, int] = Field(default_factory=dict)
+    categories: dict[str, StrictInt] = Field(default_factory=dict)
     findings: list[CreativeFinding] = Field(default_factory=list, max_length=50)
     frames_reviewed: bool = False
+
+    @field_validator("categories")
+    @classmethod
+    def validate_categories(cls, value: dict[str, int]) -> dict[str, int]:
+        unknown = set(value) - set(CATEGORY_WEIGHTS)
+        if unknown:
+            raise ValueError(f"unknown creative QA categories: {sorted(unknown)}")
+        for name, score in value.items():
+            if isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 100:
+                raise ValueError(f"category {name!r} must be an integer from 0 to 100")
+        return value
 
 
 @dataclass
@@ -77,16 +88,57 @@ class Scorecard:
 
 
 def sample_frames(
-    timeline: MasterTimeline, final_path: Path, output_dir: Path, max_frames: int = 12
+    timeline: MasterTimeline,
+    final_path: Path,
+    output_dir: Path,
+    max_frames: int = DEFAULT_MAX_FRAMES,
 ) -> list[Path]:
-    """Extract one mid-scene frame per scene (bounded), for review and humans."""
+    """Sample scene entrances, middles, and exits for temporal visual review.
+
+    Sampling scene edges makes cuts and transition continuity visible to the
+    reviewer; the bounded cap prevents unbounded vision payload growth.
+    """
     ffmpeg, _ = _tool_paths()
     frames_dir = Path(output_dir) / "qa" / "sampled_frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
+    if max_frames <= 0:
+        return []
+
+    candidates: list[tuple[str, float]] = []
+    for entry in timeline.entries:
+        start = entry.start_frame
+        end = start + entry.duration_frames - 1
+        if end < start:
+            continue
+        positions = (
+            ("__entrance", start + min(2, max(0, entry.duration_frames - 1))),
+            ("", start + entry.duration_frames // 2),
+            ("__exit", max(start, end - 2)),
+        )
+        for label, frame in positions:
+            candidates.append((f"{entry.scene_id}{label}", frame / timeline.fps))
+
+    # Preserve temporal order and avoid duplicate timestamps for very short scenes.
+    unique: list[tuple[str, float]] = []
+    seen: set[int] = set()
+    for name, seconds in candidates:
+        frame_number = round(seconds * timeline.fps)
+        if frame_number not in seen:
+            unique.append((name, seconds))
+            seen.add(frame_number)
+    if len(unique) > max_frames:
+        if max_frames == 1:
+            unique = [unique[len(unique) // 2]]
+        else:
+            indexes = {
+                round(index * (len(unique) - 1) / (max_frames - 1))
+                for index in range(max_frames)
+            }
+            unique = [item for index, item in enumerate(unique) if index in indexes]
+
     paths: list[Path] = []
-    for entry in timeline.entries[:max_frames]:
-        at_second = (entry.start_frame + entry.duration_frames / 2) / timeline.fps
-        target = frames_dir / f"{entry.scene_id}.jpg"
+    for name, at_second in unique:
+        target = frames_dir / f"{name}.jpg"
         result = subprocess.run(
             [
                 ffmpeg, "-y", "-v", "error",
@@ -97,6 +149,11 @@ def sample_frames(
         )
         if result.returncode == 0 and target.exists():
             paths.append(target)
+        else:
+            logger.warning(
+                "Creative QA frame extraction failed",
+                extra={"extra": {"frame": name, "stderr": result.stderr[-300:]}},
+            )
     return paths
 
 
@@ -109,36 +166,41 @@ def scene_intent(scene: object) -> str:
     return getattr(scene, "scene_id", "")
 
 
-def _review_prompt(scenes: list[dict], frame_names: list[str]) -> str:
+def _review_prompt(scenes: list[dict], frame_names: list[str], audio_context: dict) -> str:
     frame_note = (
-        "You are reviewing REAL rendered frames from the video, in scene order: "
+        "You are reviewing REAL rendered frames sampled at scene entrances, "
+        "midpoints, and exits, in chronological order: "
         + ", ".join(f"{index + 1}. {name}" for index, name in enumerate(frame_names))
-        + "\nJudge the actual visual output: composition, readability, brand palette, "
-        "clipping, overlap, rendering defects.\n"
+        + "\nEvaluate visual continuity across adjacent samples, transitions, "
+        "motion intent, readability, palette, clipping, overlap, and rendering defects.\n"
         if frame_names
-        else "No frames are available in this environment; judge the production plan "
-        "only and note that visual review was not possible.\n"
+        else "No rendered frames are available. This is a plan-only review and MUST NOT "
+        "be considered evidence of visual quality.\n"
     )
+    categories = ", ".join(f'"{name}": <integer 0-100>' for name in CATEGORY_WEIGHTS)
     return (
         "You are a strict creative QA reviewer for a produced short video.\n"
         f"{frame_note}"
         "Judge whether the production is coherent, each scene communicates its "
-        "intent, narration matches the visuals, and the sequence maintains interest.\n"
+        "intent, narration matches the visuals, and the sequence maintains interest. "
+        "Do not infer motion quality from a single still; use adjacent samples.\n"
         "Scene plan and narration:\n"
         f"{json.dumps(scenes, indent=2)}\n\n"
+        "Audio delivery evidence (not an audio playback review):\n"
+        f"{json.dumps(audio_context, indent=2)}\n\n"
         "Respond with ONE JSON object only:\n"
         '{"passed": <bool>, "summary": "<one paragraph>", '
-        '"categories": {"brand_consistency": <0-100>, "composition": <0-100>, '
-        '"typography_readability": <0-100>, "motion_quality": <0-100>, '
-        '"storytelling_relevance": <0-100>, "scene_variety": <0-100>, '
-        '"audio_quality": <0-100>, "caption_quality": <0-100>, '
-        '"technical_integrity": <0-100>}, '
+        f'"categories": {{{categories}}}, '
         '"findings": [{"scene_id": "<scene_id or null>", '
         '"severity": "<critical|hard|major|minor|warning|advisory>", '
         '"category": "<one category or null>", '
         '"issue": "<specific actionable problem>"}]}\n'
+        "Return every category exactly once. Scores must be integers from 0 to 100. "
         "critical/hard/major findings block acceptance; minor/warning/advisory do not. "
-        "An empty findings list means passed. Use the exact category keys above."
+        "Score audio_delivery_integrity only from the supplied audio manifest and "
+        "technical checks; do not claim to have listened or infer timbre/intelligibility. "
+        "Caption quality may be judged from visible burned-in captions. An empty "
+        "findings list means no issues were found, not that the video is automatically acceptable."
     )
 
 
@@ -147,22 +209,22 @@ def run_creative_review(
     spec: VideoSpec,
     narration_segments: list[dict],
     frames: list[Path] | None = None,
+    audio_context: dict | None = None,
 ) -> tuple[CreativeReview, ProviderResponse]:
-    """Ask the provider for one structured creative verdict, reviewing frames if possible."""
+    """Ask the provider for a structured creative verdict."""
     narration_by_scene = {
         s.get("scene_id"): s.get("text", "") for s in narration_segments if s.get("text")
     }
-    scenes = []
-    for scene in spec.scenes:
-        scenes.append(
-            {
-                "scene_id": scene.scene_id,
-                "type": scene.type,
-                "duration_seconds": scene.duration_seconds,
-                "intent": scene_intent(scene),
-                "narration": narration_by_scene.get(scene.scene_id, ""),
-            }
-        )
+    scenes = [
+        {
+            "scene_id": scene.scene_id,
+            "type": scene.type,
+            "duration_seconds": scene.duration_seconds,
+            "intent": scene_intent(scene),
+            "narration": narration_by_scene.get(scene.scene_id, ""),
+        }
+        for scene in spec.scenes
+    ]
     image_payloads: list[tuple[str, bytes]] = []
     frame_names: list[str] = []
     if frames and isinstance(provider, VisionProvider):
@@ -174,8 +236,30 @@ def run_creative_review(
                 logger.warning(
                     "Sampled frame unreadable", extra={"extra": {"frame": str(frame)}}
                 )
-    prompt = _review_prompt(scenes, frame_names)
-    system = "You are a video QA reviewer. You reply with exactly one JSON object."
+    audio_context = audio_context or {}
+    audio_evidence = {
+        "audio_present": bool(audio_context.get("audio_present")),
+        "validated_narration_segments": sum(
+            1 for item in audio_context.get("segments", [])
+            if item.get("status") == "validated"
+        ),
+        "music_validated": bool(
+            audio_context.get("music") and audio_context["music"].get("status") == "validated"
+        ),
+        "sound_effects_validated": sum(
+            1 for item in audio_context.get("sound_effects", [])
+            if item.get("status") == "validated"
+        ),
+        "captions_validated": bool(
+            audio_context.get("captions") and audio_context["captions"].get("status") == "validated"
+        ),
+        "technical_audio_checks": [
+            item for item in audio_context.get("technical_report", {}).get("checks", [])
+            if item.get("name", "").startswith("audio_") or item.get("name", "") == "captions"
+        ],
+    }
+    prompt = _review_prompt(scenes, frame_names, audio_evidence)
+    system = "You are a video QA reviewer. Reply with exactly one JSON object."
 
     def attempt() -> ProviderResponse:
         if isinstance(provider, VisionProvider) and image_payloads:
@@ -207,19 +291,20 @@ def run_creative_review(
         except (StoryboardValidationError, ValidationError) as exc:
             last_error = exc
             logger.warning(
-                "Creative review output unparseable; re-prompting",
+                "Creative review output invalid; re-prompting",
                 extra={"extra": {"error": str(exc)[:200]}},
             )
     raise CreativeQaError(
-        f"Creative reviewer produced no parseable verdict after "
+        f"Creative reviewer produced no valid verdict after "
         f"{REVIEW_ATTEMPTS} attempts: {last_error}"
     )
 
 
 def compute_scorecard(review: CreativeReview) -> Scorecard:
-    """Apply the deterministic acceptance policy to a creative review."""
+    """Apply a fail-closed acceptance policy; absent scores are zero, never defaults."""
+    missing = sorted(set(CATEGORY_WEIGHTS) - set(review.categories))
     categories = {
-        name: int(review.categories.get(name, MIN_CATEGORY_SCORE))
+        name: review.categories.get(name, 0)
         for name in CATEGORY_WEIGHTS
     }
     overall = round(
@@ -231,6 +316,12 @@ def compute_scorecard(review: CreativeReview) -> Scorecard:
         if finding.severity in BLOCKING_SEVERITIES
     ]
     reasons: list[str] = []
+    if missing:
+        reasons.append(f"missing category scores: {', '.join(missing)}")
+    if not review.passed:
+        reasons.append("reviewer verdict is failed")
+    if not review.frames_reviewed:
+        reasons.append("rendered frames were not reviewed by a vision-capable provider")
     if blocking:
         reasons.append(f"{len(blocking)} blocking finding(s)")
     if overall < MIN_OVERALL_SCORE:

@@ -20,6 +20,7 @@ from engine.audio import music as music_module
 from engine.audio.captions import CaptionSource, build_caption_events, build_srt, build_vtt
 from engine.audio.mix import MixInput, mix_audio
 from engine.audio.segments import allocate_segments
+from engine.audio.sfx import build_sound_effect
 from engine.audio.tts import (
     NarrationProvider,
     NarrationProviderConfigError,
@@ -73,6 +74,7 @@ def plan_job_audio(
     segment_entries: list[dict] = []
     mix_inputs: list[MixInput] = []
     caption_sources: list[CaptionSource] = []
+    sound_effect_entries: list[dict] = []
     for segment in segments:
         target = narration_dir / f"{segment.scene_id}.mp3"
         entry: dict = {
@@ -123,6 +125,40 @@ def plan_job_audio(
         )
         segment_entries.append(entry)
 
+    # Generate restrained, deterministic sound accents from scene semantics.
+    sfx_dir = audio_dir / "sfx"
+    for scene_index, (scene, timeline_entry) in enumerate(zip(spec.scenes, timeline.entries)):
+        scene_start = timeline_entry.start_frame / timeline.fps
+        scene_duration = timeline_entry.duration_frames / timeline.fps
+        events: list[tuple[str, float]] = []
+        if scene_index > 0:
+            events.append(("whoosh", scene_start + 0.03))
+        if scene.type == "cinematic_hook":
+            events.append(("impact", scene_start + 0.05))
+        elif scene.type == "concept_diagram":
+            events.append(("tick", scene_start + scene_duration * 0.52))
+        elif scene.type == "process_flow":
+            steps = getattr(scene, "steps", [])
+            for step_index in range(min(len(steps), 4)):
+                events.append((
+                    "tick",
+                    scene_start + scene_duration * (step_index + 1) / (len(steps) + 1),
+                ))
+        elif scene.type == "quote_insight":
+            events.append(("impact", scene_start + scene_duration * 0.62))
+        elif scene.type == "atmospheric_metaphor":
+            events.append(("whoosh", scene_start + scene_duration * 0.35))
+
+        for event_index, (event_name, start_seconds) in enumerate(events):
+            target = sfx_dir / f"{scene.scene_id}_{event_name}_{event_index}.wav"
+            try:
+                effect = build_sound_effect(event_name, target)
+            except (RuntimeError, ValueError) as exc:
+                raise AudioError(f"Sound effect generation failed for {scene.scene_id}: {exc}") from exc
+            effect.update(scene_id=scene.scene_id, start_seconds=round(start_seconds, 3))
+            sound_effect_entries.append(effect)
+            mix_inputs.append(MixInput(file=target, start_seconds=start_seconds, kind="sfx"))
+
     music_entry: dict | None = None
     if include_music:
         music_path = audio_dir / "music.wav"
@@ -156,7 +192,8 @@ def plan_job_audio(
         mix_entry = {
             "file": str(mix_path),
             "duration_seconds": round(probed["duration_seconds"], 3),
-            "narration_segments": len(mix_inputs),
+            "narration_segments": sum(1 for item in mix_inputs if item.kind == "narration"),
+            "sound_effects": sum(1 for item in mix_inputs if item.kind == "sfx"),
             "music": music_entry is not None,
             "status": "validated",
         }
@@ -182,6 +219,7 @@ def plan_job_audio(
         "include_music": include_music,
         "include_captions": include_captions,
         "segments": segment_entries,
+        "sound_effects": sound_effect_entries,
         "music": music_entry,
         "mix": mix_entry,
         "captions": captions_entry,

@@ -24,6 +24,8 @@ from engine.rendering.ffmpeg import _tool_paths, probe
 logger = logging.getLogger(__name__)
 
 MAX_AUDIO_VOLUME_DB = -0.1
+MIN_INTEGRATED_LUFS = -18.0
+MAX_INTEGRATED_LUFS = -14.0
 BLACKDETECT_FILTER = "blackdetect=d=0.5:pic_th=0.98"
 FREEZEDETECT_FILTER = "freezedetect=n=0.003:d=2.0"
 
@@ -47,11 +49,28 @@ def _audio_max_volume(video_path: Path) -> float | None:
     return float(match.group(1)) if match else None
 
 
+def _audio_integrated_loudness(video_path: Path) -> float | None:
+    """Measure integrated programme loudness using FFmpeg's EBU R128 filter."""
+    ffmpeg, _ = _tool_paths()
+    result = subprocess.run(
+        [
+            ffmpeg, "-hide_banner", "-i", str(video_path),
+            "-filter_complex", "ebur128=framelog=verbose",
+            "-f", "null", "-",
+        ],
+        capture_output=True, text=True, timeout=900,
+    )
+    matches = re.findall(r"\bI:\s*(-?[\d.]+)\s*LUFS", result.stderr)
+    return float(matches[-1]) if matches else None
+
+
 def run_technical_qa(
     spec: VideoSpec,
     output_dir: Path,
     audio_manifest: dict | None = None,
     include_captions: bool = True,
+    require_audio: bool = False,
+    require_burned_captions: bool = False,
 ) -> dict:
     """Validate the rendered job output; returns the technical report dict."""
     settings = get_settings()
@@ -110,7 +129,9 @@ def run_technical_qa(
 
     audio_manifest = audio_manifest or {}
     audio_expected = bool(audio_manifest.get("audio_present"))
-    if audio_expected and not probed.has_audio:
+    if require_audio and not audio_expected:
+        check("audio_present", False, "Production profile requires an audio mix")
+    elif audio_expected and not probed.has_audio:
         check("audio_present", False, "Audio mix exists but the MP4 has no audio track")
     else:
         check(
@@ -121,11 +142,31 @@ def run_technical_qa(
     if probed.has_audio:
         max_volume = _audio_max_volume(final_path)
         if max_volume is None:
-            check("audio_clipping", None, "Could not measure peak audio level")
+            check(
+                "audio_clipping", False if require_audio else None,
+                "Could not measure peak audio level", warn_only=not require_audio,
+            )
         else:
             check(
                 "audio_clipping", max_volume <= MAX_AUDIO_VOLUME_DB,
                 f"peak level {max_volume:.1f} dBFS (ceiling {MAX_AUDIO_VOLUME_DB} dBFS)",
+            )
+        integrated_lufs = _audio_integrated_loudness(final_path)
+        if integrated_lufs is None:
+            check(
+                "audio_loudness",
+                False if require_audio else None,
+                "Could not measure integrated loudness",
+                warn_only=not require_audio,
+            )
+        else:
+            loudness_ok = MIN_INTEGRATED_LUFS <= integrated_lufs <= MAX_INTEGRATED_LUFS
+            check(
+                "audio_loudness",
+                loudness_ok,
+                f"integrated loudness {integrated_lufs:.1f} LUFS "
+                f"(target range {MIN_INTEGRATED_LUFS:.0f} to {MAX_INTEGRATED_LUFS:.0f} LUFS)",
+                warn_only=not require_audio,
             )
 
     narration_validated = any(
@@ -162,17 +203,25 @@ def run_technical_qa(
 
     render_manifest_path = output_dir / "manifest.json"
     if render_manifest_path.exists():
-        render_timeline = json.loads(render_manifest_path.read_text(encoding="utf-8")).get(
-            "timeline", {}
-        )
+        render_manifest = json.loads(render_manifest_path.read_text(encoding="utf-8"))
+        render_timeline = render_manifest.get("timeline", {})
         rendered_ids = [s["scene_id"] for s in render_timeline.get("scenes", [])]
         check(
             "scene_order", rendered_ids == scene_ids,
             "matches storyboard" if rendered_ids == scene_ids
             else f"rendered {rendered_ids} vs storyboard {scene_ids}",
         )
+        if require_burned_captions:
+            burned = bool(render_manifest.get("captions_burned_in"))
+            check(
+                "captions_burned_in", burned,
+                "captions are burned into the MP4" if burned
+                else "production profile requires burned-in captions",
+            )
     else:
         check("scene_order", None, "render manifest missing")
+        if require_burned_captions:
+            check("captions_burned_in", False, "render manifest missing; burn-in cannot be verified")
 
     black_stderr = _run_filter(final_path, BLACKDETECT_FILTER)
     black_sections = black_stderr.count("black_start")

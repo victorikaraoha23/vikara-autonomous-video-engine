@@ -1,63 +1,62 @@
 # Quality assurance
 
-QA has two gates: a deterministic technical gate that must pass, and an
-optional AI creative review whose acceptance is decided by a deterministic
-scorecard, not by the model.
+The engine has deterministic technical QA and a strict, deterministic creative
+scorecard. The production quality profile requires both.
 
 ## Technical QA (blocking)
 
 `engine/qa/technical.py` probes the final MP4 and blocks delivery when
-anything is nonconforming: duration tolerance against the timeline, codec,
-resolution, fps, and — since the production-encode upgrade — a strict
-`pix_fmt == yuv420p` check on the universal-compatibility master
-(H.264 High@4.1, 8-bit 4:2:0, +faststart). Failures are permanent job errors,
-not warnings.
+duration, codec, resolution, fps, pixel format, audio presence, or required
+caption artifacts do not meet the job's profile. Production jobs require a
+validated audio mix and a render manifest confirming that SRT captions were
+burned into the delivered MP4.
 
-## Creative QA (optional, scored)
+## Creative QA (production blocking)
 
-`engine/qa/creative.py` reviews the actual rendered output:
+`engine/qa/creative.py` samples up to the configured maximum across each
+scene's entrance, midpoint, and exit. When the configured provider supports
+vision, the reviewer receives the individual rendered frames plus the scene
+plan and narration. The contact sheet is retained as a human-review artifact.
 
-- One mid-scene frame per scene is extracted (`sample_frames`) and a tiled
-  **contact sheet** is built with ffmpeg (`build_contact_sheet`) — both are
-  kept for human review even when no AI runs.
-- When the configured provider supports vision (`VisionProvider` protocol),
-  the reviewer receives the frames as base64 images plus the scene plan and
-  narration; otherwise it reviews the plan only and the report records
-  `frames_reviewed: false`.
-- The model returns 9 category scores and tiered findings
-  (`critical | hard | major | minor | warning | advisory`).
+A text-only review or plan-only review is not evidence of rendered visual
+quality and cannot pass the production scorecard.
 
-### Acceptance policy (deterministic)
+### Acceptance policy
 
-`compute_scorecard()` applies fixed weights and thresholds:
+The deterministic scorecard requires:
+
+- All nine category scores, each an integer from 0 to 100.
+- Weighted overall score of at least 85.
+- Every category score of at least 80.
+- No critical, hard, or major findings.
+- A vision-capable review of actual rendered frames.
+
+Missing category scores count as zero. Invalid scores, missing frames, and
+incomplete reviews fail closed. Audio delivery integrity is scored only from
+the audio manifest and technical measurements; the model is explicitly not
+asked to pretend it has listened to the soundtrack. The scorecard and evidence
+paths are written to `qa/creative_report.json`.
 
 | Category | Weight |
-| --- | --- |
+| --- | ---: |
 | brand_consistency | 0.15 |
 | composition | 0.15 |
 | typography_readability | 0.10 |
 | motion_quality | 0.10 |
 | storytelling_relevance | 0.15 |
 | scene_variety | 0.10 |
-| audio_quality | 0.10 |
+| audio_delivery_integrity | 0.10 |
 | caption_quality | 0.05 |
 | technical_integrity | 0.10 |
 
-Accepted iff: **no blocking findings AND overall ≥ 85 AND every category
-≥ 80.** Missing categories default to 80 — they meet the category threshold
-but drag the weighted overall down. The scorecard, weights, thresholds,
-contact-sheet path, and sampled-frame paths are stored in
-`creative_report.json`.
+See [production quality profiles](production-readiness.md) for required
+configuration and acceptance behavior.
 
 ## Artifacts
 
 Per job under `data/jobs/<job>/qa/`:
 
-- `technical_report.json` — probe results and pass/fail with reasons
-- `creative_report.json` — review, scorecard, frames flag, artifact paths
+- `technical_report.json` — probe results and pass/fail reasons
+- `creative_report.json` — review, scorecard, frame-review flag, and artifact paths
 - `contact_sheet.jpg`, `sampled_frames/` — human-review evidence
-- `revisions.json` — the full repair audit trail (see `docs/revision.md`)
-
-Without an AI provider configured (`VIKARA_QA_CREATIVE_REVIEW=false` or no
-provider), creative QA is skipped and only technical QA gates delivery — the
-showcase renders in `docs/showcase.md` work exactly this way.
+- `revisions.json` — bounded scene-repair audit trail

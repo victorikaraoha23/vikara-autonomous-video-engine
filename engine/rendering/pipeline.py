@@ -16,6 +16,7 @@ from engine.rendering.checkpoints import (
 )
 from engine.rendering.ffmpeg import (
     _sha256,
+    burn_subtitles,
     concat_clips,
     extract_thumbnail,
     mux_audio,
@@ -33,6 +34,7 @@ def render_video_spec(
     output_dir: Path,
     checkpoint: PipelineCheckpoint | None = None,
     audio_path: Path | None = None,
+    captions_path: Path | None = None,
     render_profile: str = "standard",
 ) -> dict:
     """Render a validated VideoSpec end-to-end: scenes -> normalised clips -> final MP4.
@@ -112,6 +114,12 @@ def render_video_spec(
         mux_audio(final_path, Path(audio_path), muxed_path)
         muxed_path.replace(final_path)
         audio_muxed = True
+    captions_burned_in = False
+    if captions_path is not None and Path(captions_path).exists():
+        captioned_path = output_dir / "final_captioned.mp4"
+        burn_subtitles(final_path, Path(captions_path), captioned_path)
+        captioned_path.replace(final_path)
+        captions_burned_in = True
     thumbnail_path = output_dir / "thumbnail.jpg"
     extract_thumbnail(final_path, thumbnail_path, at_second=min(1.0, timeline.total_seconds / 2))
     probed = probe(final_path)
@@ -122,6 +130,7 @@ def render_video_spec(
         "thumbnail": str(thumbnail_path),
         "renderer_version": "pipeline-1",
         "audio_muxed": audio_muxed,
+        "captions_burned_in": captions_burned_in,
         "timeline": timeline_to_dict(timeline),
         "probed": {
             "duration_seconds": probed.duration_seconds,

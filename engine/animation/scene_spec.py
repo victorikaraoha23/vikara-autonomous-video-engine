@@ -22,6 +22,23 @@ MAX_TOTAL_DURATION_SECONDS = 600.0
 MIN_DIMENSION = 64
 MAX_DIMENSION = 4096
 
+BLENDER_COLOR_ROLES = Literal[
+    "accent_primary",
+    "accent_secondary",
+    "accent_tertiary",
+    "support_cyan",
+    "support_blue",
+    "semantic_insight",
+    "semantic_tension",
+    "text_primary",
+]
+BLENDER_BACKGROUND_ROLES = Literal[
+    "background_base",
+    "background_charcoal",
+    "background_ink",
+    "surface_purple",
+]
+
 
 class TypographyScene(BaseModel):
     """2D animated text scene rendered with Remotion."""
@@ -36,11 +53,14 @@ class TypographyScene(BaseModel):
 
 
 class BlenderObject(BaseModel):
+    """A Blender object may select only a semantic role from the active brand."""
+
     asset_id: str = Field(pattern=r"^[0-9a-zA-Z_]{1,63}$")
     geometry: Literal["torus_knot", "icosphere", "cube", "cylinder"] = "icosphere"
     position: tuple[float, float, float] = (0.0, 0.0, 0.0)
     scale: float = Field(default=1.0, gt=0, le=100)
-    color: str = Field(default="#df1377", pattern=r"^#[0-9a-fA-F]{6}$")
+    color_role: BLENDER_COLOR_ROLES = "accent_primary"
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$", deprecated=True)
     spin: Literal["none", "clockwise", "counter_clockwise"] = "clockwise"
 
 
@@ -69,14 +89,15 @@ class BlenderRenderSettings(BaseModel):
 
 
 class BlenderScene(BaseModel):
-    """3D scene built from a trusted template, never from generated code."""
+    """3D scene built from trusted templates and the active brand palette."""
 
     type: Literal["blender_3d"] = "blender_3d"
     scene_id: str = Field(pattern=r"^scene_[0-9a-zA-Z_]{1,63}$")
     duration_seconds: float = Field(gt=0, le=MAX_SCENE_DURATION_SECONDS)
-    template: Literal["abstract_object_animation"] = "abstract_object_animation"
+    template: Literal["abstract_object_animation", "thought_loop", "neural_network", "maze", "time_perception"] = "abstract_object_animation"
     visual_goal: str = Field(min_length=3, max_length=500)
-    background_color: str = Field(default="#101014", pattern=r"^#[0-9a-fA-F]{6}$")
+    background_role: BLENDER_BACKGROUND_ROLES = "background_base"
+    background_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$", deprecated=True)
     objects: list[BlenderObject] = Field(min_length=1, max_length=10)
     camera: CameraMotion = CameraMotion()
     lighting: LightingPreset = LightingPreset()
@@ -98,7 +119,12 @@ Scene = Union[
 
 
 class VideoSpec(BaseModel):
-    """A complete, deterministic production plan: scene list plus delivery settings."""
+    """A complete, deterministic production plan: scene list plus delivery settings.
+
+    Version 1 remains the compatibility contract. Additive optional/defaulted
+    fields may be introduced without a version bump. Any incompatible schema
+    change must add an explicit migration before the new version is accepted.
+    """
 
     spec_version: Literal["1"] = "1"
     title: str = Field(default="A short story", max_length=200)

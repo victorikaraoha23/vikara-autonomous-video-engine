@@ -9,6 +9,7 @@ from pathlib import Path
 from engine.animation.scene_spec import BlenderScene
 from engine.animation.timeline import TimelineEntry
 from engine.config import get_settings
+from engine.creative.brand import load_brand
 from engine.rendering.ffmpeg import _tool_paths
 
 logger = logging.getLogger(__name__)
@@ -41,10 +42,17 @@ def render_blender_scene(
             "Blender binary not found; set VIKARA_BLENDER_PATH to a headless Blender build"
         )
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    brand = load_brand("loop_lore", "1")
+    palette = {
+        name: token.hex
+        for name, token in brand.palette.model_dump().items()
+        if isinstance(token, dict) and "hex" in token
+    }
     spec_payload = {
         "width": spec_meta["width"],
         "height": spec_meta["height"],
         "fps": spec_meta["fps"],
+        "palette": palette,
         "scene": {
             **scene.model_dump(),
             "duration_frames": entry.duration_frames,

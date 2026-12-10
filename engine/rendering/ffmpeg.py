@@ -203,3 +203,57 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def burn_subtitles(
+    video_path: Path,
+    subtitles_path: Path,
+    output_path: Path,
+    *,
+    font_name: str = "Arial",
+    font_size: int = 20,
+    margin_vertical: int = 250,
+) -> Path:
+    """Burn SRT captions into the video with a mobile-safe, high-contrast style.
+
+    The original audio stream is copied unchanged. Caption rendering is a
+    deliberate re-encode and fails loudly if FFmpeg lacks the subtitles filter.
+    """
+    ffmpeg, _ = _tool_paths()
+    video_path = Path(video_path)
+    subtitles_path = Path(subtitles_path)
+    output_path = Path(output_path)
+    if not video_path.is_file() or not subtitles_path.is_file():
+        raise FileNotFoundError("Video and subtitle files must both exist")
+
+    # FFmpeg filter syntax has its own escaping rules; normalise Windows paths
+    # and escape characters that would otherwise terminate the filter argument.
+    subtitle_name = str(subtitles_path.resolve()).replace("\\", "/")
+    subtitle_name = subtitle_name.replace(":", r"\:").replace("'", r"\'")
+    style = (
+        f"FontName={font_name},FontSize={font_size},"
+        "PrimaryColour=&H00FFFFFF,OutlineColour=&HCC000000,"
+        "BorderStyle=3,Outline=2,Shadow=0,"
+        f"MarginV={margin_vertical},Alignment=2"
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    probe_result = probe(video_path)
+    command = [
+        ffmpeg, "-y", "-v", "error",
+        "-i", str(video_path),
+        "-vf", f"subtitles='{subtitle_name}':force_style='{style}'",
+        "-c:v", "libx264", "-preset", "slow", "-crf", "17",
+        "-profile:v", "high", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+    ]
+    if probe_result.has_audio:
+        command += ["-c:a", "copy"]
+    else:
+        command += ["-an"]
+    command.append(str(output_path))
+    result = subprocess.run(
+        command, capture_output=True, text=True, timeout=1800
+    )
+    if result.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+        raise RuntimeError(f"Caption burn-in failed: {result.stderr[-3000:]}")
+    return output_path

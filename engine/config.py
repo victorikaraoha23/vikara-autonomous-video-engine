@@ -44,8 +44,8 @@ class Settings(BaseSettings):
 
     qa_duration_tolerance_seconds: float = Field(default=1.0, ge=0)
     qa_max_creative_revisions: int = Field(default=1, ge=0, le=5)
-    qa_creative_review: bool = Field(default=False)
-    qa_max_sample_frames: int = Field(default=12, ge=1, le=60)
+    qa_creative_review: bool = Field(default=True)
+    qa_max_sample_frames: int = Field(default=24, ge=1, le=60)
 
     signing_secret: str = Field(default="")
     signed_url_ttl_seconds: int = Field(default=300, ge=10, le=86400)
