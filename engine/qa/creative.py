@@ -22,6 +22,7 @@ from engine.animation.scene_spec import VideoSpec
 from engine.animation.timeline import MasterTimeline
 from engine.director.providers import ProviderResponse, TextProvider, VisionProvider
 from engine.director.storyboard import StoryboardValidationError, extract_json
+from engine.observability.metrics import timed_llm
 from engine.rendering.ffmpeg import _tool_paths
 
 logger = logging.getLogger(__name__)
@@ -178,8 +179,16 @@ def run_creative_review(
 
     def attempt() -> ProviderResponse:
         if isinstance(provider, VisionProvider) and image_payloads:
-            return provider.complete_with_images(system, prompt, image_payloads)
-        return provider.complete(system, prompt)
+            return timed_llm(
+                provider,
+                lambda: provider.complete_with_images(system, prompt, image_payloads),
+                "creative_review",
+            )
+        return timed_llm(
+            provider,
+            lambda: provider.complete(system, prompt),
+            "creative_review",
+        )
 
     last_error: Exception | None = None
     for _ in range(REVIEW_ATTEMPTS):

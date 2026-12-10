@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from engine.animation.scene_spec import Scene, VideoSpec
 from engine.director import prompts
 from engine.director.providers import ProviderResponse, TextProvider
+from engine.observability.metrics import timed_llm
 from engine.director.storyboard import (
     ProductionPlan,
     StoryboardValidationError,
@@ -75,7 +76,7 @@ class Director:
             else previous_spec
         )
         prompt = prompts.revision_plan_prompt(previous, findings)
-        return self._generate(prompt)
+        return self._generate(prompt, purpose="revision")
 
     def repair_scenes(
         self,
@@ -111,7 +112,11 @@ class Director:
                 spec.height,
                 spec.fps,
             )
-            response = self.provider.complete(prompts.SYSTEM_PROMPT, prompt)
+            response = timed_llm(
+                self.provider,
+                lambda: self.provider.complete(prompts.SYSTEM_PROMPT, prompt),
+                "scene_repair",
+            )
             last_response = response
             repaired = None
             last_error: Exception | None = None
@@ -133,9 +138,13 @@ class Director:
                             if isinstance(last_error, StoryboardValidationError)
                             else [str(last_error)[:400]]
                         )
-                        response = self.provider.complete(
-                            prompts.SYSTEM_PROMPT,
-                            prompt + prompts.repair_suffix(errors_text),
+                        response = timed_llm(
+                            self.provider,
+                            lambda: self.provider.complete(
+                                prompts.SYSTEM_PROMPT,
+                                prompt + prompts.repair_suffix(errors_text),
+                            ),
+                            "scene_repair",
                         )
                         last_response = response
             if repaired is None:
@@ -157,8 +166,12 @@ class Director:
             raise DirectorError(f"Repaired spec is invalid: {exc}") from exc
         return new_spec, changed, failures, last_response
 
-    def _generate(self, prompt: str) -> tuple[ProductionPlan, ProviderResponse]:
-        response = self.provider.complete(prompts.SYSTEM_PROMPT, prompt)
+    def _generate(self, prompt: str, purpose: str = "storyboard") -> tuple[ProductionPlan, ProviderResponse]:
+        response = timed_llm(
+            self.provider,
+            lambda: self.provider.complete(prompts.SYSTEM_PROMPT, prompt),
+            purpose,
+        )
         last_error: StoryboardValidationError | None = None
         try:
             raw = extract_json(response.text)
@@ -172,7 +185,11 @@ class Director:
             )
         for _ in range(self.repair_attempts):
             repair_prompt = prompt + prompts.repair_suffix(last_error.errors_text)
-            response = self.provider.complete(prompts.SYSTEM_PROMPT, repair_prompt)
+            response = timed_llm(
+                self.provider,
+                lambda: self.provider.complete(prompts.SYSTEM_PROMPT, repair_prompt),
+                purpose,
+            )
             try:
                 raw = extract_json(response.text)
                 plan = validate_plan(raw)

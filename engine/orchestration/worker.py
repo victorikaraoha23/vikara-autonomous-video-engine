@@ -33,6 +33,8 @@ from engine.director.revision import (
     next_revision_action,
     write_revision_log,
 )
+from engine.observability.metrics import METRICS, stage_timer
+from engine.rendering.profiles import normalise_profile
 from engine.orchestration.retry import (
     PermanentJobError,
     next_attempt_at,
@@ -235,6 +237,10 @@ class Worker:
 
     def _execute_directed_job(self, job: Job) -> None:
         """Turn every brief or script into the canonical VideoSpec pipeline."""
+        with stage_timer("direct"):
+            self._execute_directed_job_inner(job)
+
+    def _execute_directed_job_inner(self, job: Job) -> None:
         self.stages.upsert_started(job.id, "direct")
         provider = build_provider(self.settings)
         if provider is None:
@@ -281,6 +287,10 @@ class Worker:
 
     def _prepare_assets(self, job: Job, spec: VideoSpec) -> None:
         """Resolve and validate every asset the spec needs, before rendering."""
+        with stage_timer("assets"):
+            self._prepare_assets_inner(job, spec)
+
+    def _prepare_assets_inner(self, job: Job, spec: VideoSpec) -> None:
         self._check_cancel(job.id)
         self.jobs.update(job.id, stage="assets")
         self.stages.upsert_started(job.id, "assets")
@@ -297,6 +307,10 @@ class Worker:
 
     def _prepare_audio(self, job: Job, spec: VideoSpec) -> Path | None:
         """Produce narration, music, mix, and captions before rendering."""
+        with stage_timer("audio"):
+            return self._prepare_audio_inner(job, spec)
+
+    def _prepare_audio_inner(self, job: Job, spec: VideoSpec) -> Path | None:
         self._check_cancel(job.id)
         self.jobs.update(job.id, stage="audio")
         self.stages.upsert_started(job.id, "audio")
@@ -339,18 +353,27 @@ class Worker:
         audio_path = self._prepare_audio(job, spec)
         self.jobs.update(job.id, stage="render")
         self.stages.upsert_started(job.id, "render")
-        result = render_video_spec(
-            spec,
-            job_dir(job.id),
-            checkpoint=DbCheckpoint(job.id, self),
-            audio_path=audio_path,
+        profile = normalise_profile(
+            (job.request or {}).get("render_profile", self.settings.render_profile)
         )
+        with stage_timer("render"):
+            result = render_video_spec(
+                spec,
+                job_dir(job.id),
+                checkpoint=DbCheckpoint(job.id, self),
+                audio_path=audio_path,
+                render_profile=profile,
+            )
         self._check_cancel(job.id)
         self.stages.mark_completed(job.id, "render", output_file=result["output_file"])
         self._finish_with_qa(job, spec, result, qa_budget)
 
     def _finish_with_qa(self, job: Job, spec: VideoSpec, result: dict, qa_budget: int) -> None:
         """Run QA on the rendered output; may trigger one bounded revision."""
+        with stage_timer("qa"):
+            self._finish_with_qa_inner(job, spec, result, qa_budget)
+
+    def _finish_with_qa_inner(self, job: Job, spec: VideoSpec, result: dict, qa_budget: int) -> None:
         self._check_cancel(job.id)
         self.jobs.update(job.id, stage="qa")
         self.stages.upsert_started(job.id, "qa")
@@ -485,6 +508,7 @@ class Worker:
                             "repair_failures": len(repair_failures),
                         }},
                     )
+                    METRICS.observe_qa("revised", scorecard.overall if scorecard else None)
                     self._render_and_complete(job, repaired_spec, qa_budget=qa_budget - 1)
                     return
             else:
@@ -510,10 +534,16 @@ class Worker:
                     "Creative QA failed; rebuilding with full replan",
                     extra={"extra": {"job_id": job.id, "findings": len(findings)}},
                 )
+                METRICS.observe_qa("revised", scorecard.overall if scorecard else None)
                 self._render_and_complete(job, plan.spec, qa_budget=qa_budget - 1)
                 return
 
         self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
+        if review is not None:
+            if review.passed:
+                METRICS.observe_qa("accepted", scorecard.overall if scorecard else None)
+            else:
+                METRICS.observe_qa("human_review", scorecard.overall if scorecard else None)
         self.jobs.add_event(
             job.id, "qa_completed", stage="qa",
             detail={
