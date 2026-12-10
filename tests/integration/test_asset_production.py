@@ -62,7 +62,7 @@ def _spec() -> VideoSpec:
                     "objects": [
                         {"asset_id": "obj1", "geometry": "icosphere", "color": "#df1377", "scale": 1.0}
                     ],
-                    "render": {"engine": "CYCLES", "samples": 8},
+                    "render": {"engine": "BLENDER_WORKBENCH", "samples": 1},
                 },
             ],
         }
