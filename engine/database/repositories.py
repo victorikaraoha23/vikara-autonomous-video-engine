@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import uuid
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
 
 from engine.config import get_settings
 from engine.database.models import (
@@ -64,18 +64,36 @@ class JobRepository:
             return job
 
     def transition(self, job_id: str, status: str, stage: str | None = None, **values) -> Job | None:
-        update: dict = {"status": status}
+        now = utcnow()
+        updates = {"status": status, "updated_at": now, **values}
         if stage is not None:
-            update["stage"] = stage
-        if status == "rendering" and values.get("started_at") is None:
-            update.setdefault("started_at", datetime.now(timezone.utc))
-        if status in ("completed", "failed", "cancelled"):
-            update.setdefault("completed_at", datetime.now(timezone.utc))
-        update.update(values)
-        updated = self.update(job_id, **update)
-        if updated is not None:
-            self.add_event(job_id, "job_updated", stage=stage or updated.stage, status=status)
-        return updated
+            updates["stage"] = stage
+        if status == "rendering":
+            updates.setdefault("started_at", now)
+        if status == "queued":
+            updates.setdefault("completed_at", None)
+        if status in TERMINAL_STATUSES_DB:
+            updates.setdefault("completed_at", now)
+        allowed_previous = {
+            "rendering": {"queued"},
+            "queued": {"rendering", "failed"},
+            "completed": {"rendering"},
+            "failed": {"rendering"},
+            "cancelled": {"rendering"},
+        }
+        previous_states = allowed_previous.get(status)
+        if previous_states is None:
+            raise ValueError(f"Unsupported job status transition target: {status}")
+        statement = update(Job).where(Job.id == job_id, Job.status.in_(previous_states))
+        if status in {"completed", "failed"}:
+            statement = statement.where(Job.cancel_requested.is_(False))
+        with session_scope() as session:
+            updated = session.scalars(statement.values(**updates).returning(Job)).first()
+            if updated is None:
+                return None
+            session.add(JobEvent(job_id=job_id, event="job_updated", stage=stage or updated.stage, status=status))
+            session.flush()
+            return updated
 
     def add_event(self, job_id: str, event: str, stage: str | None = None, status: str | None = None, detail: dict | None = None) -> None:
         with session_scope() as session:
@@ -96,15 +114,19 @@ class JobRepository:
 
     def request_cancel(self, job_id: str) -> bool:
         with session_scope() as session:
-            job = session.get(Job, job_id)
-            if job is None or is_terminal_status(job.status):
+            result = session.execute(
+                update(Job)
+                .where(
+                    Job.id == job_id,
+                    Job.status.not_in(TERMINAL_STATUSES_DB),
+                    Job.cancel_requested.is_(False),
+                )
+                .values(cancel_requested=True, updated_at=utcnow())
+                .returning(Job.status)
+            ).first()
+            if result is None:
                 return False
-            job.cancel_requested = True
-            if job.status == "queued":
-                job.status = "cancelled"
-                job.completed_at = utcnow()
-            session.add(job)
-            session.add(JobEvent(job_id=job_id, event="cancel_requested", status=job.status))
+            session.add(JobEvent(job_id=job_id, event="cancel_requested", status=result.status))
             return True
 
     def heartbeat(self, job_id: str, worker_id: str) -> None:
@@ -116,11 +138,11 @@ class JobRepository:
             )
 
     def claim_next_queued(self, worker_id: str) -> Job | None:
-        """Atomically claim the oldest runnable queued job, or None."""
+        """Claim one queued job with a compare-and-set update."""
         now = utcnow()
         with session_scope() as session:
-            job = session.scalars(
-                select(Job)
+            candidate_id = session.scalar(
+                select(Job.id)
                 .where(
                     Job.status == "queued",
                     Job.claimed_by.is_(None),
@@ -128,77 +150,96 @@ class JobRepository:
                 )
                 .order_by(Job.created_at.asc())
                 .limit(1)
-            ).first()
-            if job is None:
+            )
+            if candidate_id is None:
                 return None
-            job.status = "rendering"
-            job.claimed_by = worker_id
-            job.heartbeat_at = now
-            job.started_at = job.started_at or now
-            job.attempts += 1
-            session.add(job)
-            session.add(JobEvent(job_id=job.id, event="job_claimed", status="rendering", detail={"worker": worker_id}))
+            claimed = session.scalars(
+                update(Job)
+                .where(Job.id == candidate_id, Job.status == "queued", Job.claimed_by.is_(None))
+                .values(
+                    status="rendering",
+                    claimed_by=worker_id,
+                    heartbeat_at=now,
+                    started_at=func.coalesce(Job.started_at, now),
+                    attempts=Job.attempts + 1,
+                    updated_at=now,
+                )
+                .returning(Job)
+            ).first()
+            if claimed is None:
+                return None
+            session.add(JobEvent(job_id=claimed.id, event="job_claimed", status="rendering", detail={"worker": worker_id}))
             session.flush()
-            return job
+            return claimed
 
     def requeue_stale_jobs(self, heartbeat_ttl_seconds: int | None = None) -> list[str]:
-        """Reclaim jobs whose worker died mid-render (expired heartbeat)."""
+        """Atomically recover jobs whose worker heartbeat expired."""
         ttl = heartbeat_ttl_seconds or get_settings().worker_heartbeat_ttl_seconds
-        cutoff = utcnow() - timedelta(seconds=ttl)
+        now = utcnow()
+        cutoff = now - timedelta(seconds=ttl)
         with session_scope() as session:
-            stale = list(
+            stale_ids = list(
                 session.scalars(
-                    select(Job).where(
+                    select(Job.id).where(
                         Job.status == "rendering",
                         Job.heartbeat_at.is_not(None),
                         Job.heartbeat_at < cutoff,
                     )
                 )
             )
-            requeued: list[str] = []
-            for job in stale:
-                if job.attempts >= job.max_attempts:
-                    job.status = "failed"
-                    job.error = f"Worker heartbeat expired after {job.attempts} attempts"
-                    job.completed_at = utcnow()
-                else:
-                    job.status = "queued"
-                    job.claimed_by = None
-                    job.heartbeat_at = None
-                    job.next_attempt_at = utcnow()
-                session.add(job)
+            recovered: list[str] = []
+            for job_id in stale_ids:
+                result = session.execute(
+                    update(Job)
+                    .where(
+                        Job.id == job_id,
+                        Job.status == "rendering",
+                        Job.heartbeat_at.is_not(None),
+                        Job.heartbeat_at < cutoff,
+                    )
+                    .values(
+                        status=case(
+                            (Job.cancel_requested.is_(True), "cancelled"),
+                            (Job.attempts >= Job.max_attempts, "failed"),
+                            else_="queued",
+                        ),
+                        error=case(
+                            (Job.cancel_requested.is_(True), "Cancellation requested"),
+                            (Job.attempts >= Job.max_attempts, "Worker heartbeat expired after maximum attempts"),
+                            else_=Job.error,
+                        ),
+                        completed_at=case(
+                            (Job.cancel_requested.is_(True), now),
+                            (Job.attempts >= Job.max_attempts, now),
+                            else_=None,
+                        ),
+                        claimed_by=None,
+                        heartbeat_at=None,
+                        next_attempt_at=case(
+                            (Job.cancel_requested.is_(True), None),
+                            (Job.attempts >= Job.max_attempts, None),
+                            else_=now,
+                        ),
+                        updated_at=now,
+                    )
+                    .returning(Job.id, Job.status, Job.attempts)
+                ).first()
+                if result is None:
+                    continue
+                recovered.append(result.id)
                 session.add(
                     JobEvent(
-                        job_id=job.id,
+                        job_id=result.id,
                         event="stale_job_recovered",
-                        status=job.status,
-                        detail={"attempts": job.attempts},
+                        status=result.status,
+                        detail={"attempts": result.attempts},
                     )
                 )
-                requeued.append(job.id)
-            return requeued
+            return recovered
 
-    def requeue_cancelled(self, job_id: str) -> Job | None:
-        with session_scope() as session:
-            job = session.get(Job, job_id)
-            if job is None or job.status != "cancelled":
-                return None
-            job.status = "queued"
-            job.cancel_requested = False
-            job.claimed_by = None
-            job.heartbeat_at = None
-            job.completed_at = None
-            session.add(job)
-            session.add(JobEvent(job_id=job_id, event="job_requeued", status="queued"))
-            session.flush()
-            return job
 
 
 TERMINAL_STATUSES_DB = frozenset({"completed", "failed", "cancelled"})
-
-
-def is_terminal_status(status: str) -> bool:
-    return status in TERMINAL_STATUSES_DB
 
 
 class JobStageRepository:
@@ -408,26 +449,57 @@ class WebhookDeliveryRepository:
             )
 
     def claim(self, delivery_id: str) -> bool:
-        """Atomically move a pending delivery to 'sending'; False if claimed elsewhere."""
+        """Atomically claim one pending callback delivery."""
         with session_scope() as session:
-            delivery = session.get(WebhookDelivery, delivery_id)
-            if delivery is None or delivery.status != "pending":
-                return False
-            delivery.status = "sending"
-            session.add(delivery)
-            session.flush()
-            return True
+            result = session.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.status == "pending",
+                )
+                .values(status="sending", updated_at=utcnow())
+                .returning(WebhookDelivery.id)
+            ).first()
+            return result is not None
+
+    def recover_stale_sending(self, stale_after_seconds: int = 30) -> int:
+        cutoff = utcnow() - timedelta(seconds=stale_after_seconds)
+        now = utcnow()
+        exhausted = WebhookDelivery.attempts + 1 >= WebhookDelivery.max_attempts
+        with session_scope() as session:
+            result = session.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.status == "sending",
+                    WebhookDelivery.updated_at < cutoff,
+                )
+                .values(
+                    status=case((exhausted, "failed"), else_="pending"),
+                    attempts=WebhookDelivery.attempts + 1,
+                    last_error="Dispatcher lease expired before delivery was finalized",
+                    next_attempt_at=case((exhausted, None), else_=now),
+                    updated_at=now,
+                )
+            )
+            return result.rowcount or 0
 
     def mark_delivered(self, delivery_id: str, status_code: int | None) -> None:
+        now = utcnow()
         with session_scope() as session:
-            delivery = session.get(WebhookDelivery, delivery_id)
-            if delivery is None:
-                return
-            delivery.status = "delivered"
-            delivery.last_status_code = status_code
-            delivery.last_error = None
-            delivery.delivered_at = utcnow()
-            session.add(delivery)
+            session.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.status == "sending",
+                )
+                .values(
+                    status="delivered",
+                    last_status_code=status_code,
+                    last_error=None,
+                    delivered_at=now,
+                    updated_at=now,
+                )
+            )
 
     def mark_failed(
         self,
@@ -439,21 +511,24 @@ class WebhookDeliveryRepository:
         retry_at: float | None = None,
         exhausted: bool = False,
     ) -> None:
+        values = {
+            "attempts": attempts,
+            "last_error": error,
+            "last_status_code": status_code,
+            "status": "failed" if exhausted else "pending",
+            "updated_at": utcnow(),
+        }
+        if not exhausted:
+            values["next_attempt_at"] = datetime.fromtimestamp(retry_at, tz=UTC)
         with session_scope() as session:
-            delivery = session.get(WebhookDelivery, delivery_id)
-            if delivery is None:
-                return
-            delivery.attempts = attempts
-            delivery.last_error = error
-            delivery.last_status_code = status_code
-            if exhausted:
-                delivery.status = "failed"
-            else:
-                delivery.status = "pending"
-                delivery.next_attempt_at = datetime.fromtimestamp(
-                    retry_at, tz=timezone.utc
+            session.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.status == "sending",
                 )
-            session.add(delivery)
+                .values(**values)
+            )
 
     def list_for_job(self, job_id: str) -> list[WebhookDelivery]:
         with session_scope() as session:

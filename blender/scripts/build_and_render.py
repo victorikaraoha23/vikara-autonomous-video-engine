@@ -145,33 +145,35 @@ def set_camera_orbit(camera, start: int, end: int, distance: float) -> None:
 def configure_render(scene_spec: dict) -> None:
     sc = bpy.context.scene
     render_settings = scene_spec["render"]
-    sc.render.image_settings.file_format = "FFMPEG"
-    sc.render.ffmpeg.format = "MPEG4"
-    sc.render.ffmpeg.codec = "H264"
-    sc.render.ffmpeg.constant_rate_factor = "MEDIUM"
-    sc.render.ffmpeg.audio_codec = "NONE"
+    # Render lossless PNG frames; FFmpeg performs the portable H.264 encode.
+    # Blender builds without FFmpeg support can still render 3D scenes.
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.color_mode = "RGB"
     if render_settings["engine"] == "BLENDER_WORKBENCH":
         sc.render.engine = "BLENDER_WORKBENCH"
         return
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
     sc.cycles.samples = render_settings["samples"]
-    sc.cycles.use_denoising = True
+    # Denoising is optional in Blender builds compiled without OpenImageDenoise.
+    # Keep the render portable across Blender builds with different denoiser support.
+    sc.cycles.use_denoising = False
     sc.render.threads_mode = "AUTO"
 
 
 def main() -> None:
     argv = sys.argv[sys.argv.index("--") + 1 :]
-    spec_path, output_path = Path(argv[0]), Path(argv[1])
+    spec_path, frames_dir = Path(argv[0]), Path(argv[1])
     payload = json.loads(spec_path.read_text(encoding="utf-8"))
 
     build_scene(
         payload["scene"], payload["width"], payload["height"], payload["fps"]
     )
     configure_render(payload["scene"])
-    bpy.context.scene.render.filepath = str(output_path)
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    bpy.context.scene.render.filepath = str(frames_dir / "frame_")
     bpy.ops.render.render(animation=True)
-    print(f"RENDER_OK {output_path}")
+    print(f"RENDER_OK {frames_dir}")
 
 
 if __name__ == "__main__":

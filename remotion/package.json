@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "render:sample": "remotion render src/index.ts ScriptVideo out/sample.mp4"
+    "render:sample": "remotion render src/index.ts SceneClip out/sample.mp4"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.0",

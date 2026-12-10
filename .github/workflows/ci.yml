@@ -2,35 +2,46 @@ name: CI
 
 on:
   push:
-    branches: [main, "vibe/**"]
+    branches: [main, "chore/**"]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: api/requirements.txt
+          cache-dependency-path: requirements-dev.txt
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: remotion/package-lock.json
-      - name: Install system rendering dependency
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install rendering dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg blender
       - name: Install Python dependencies
-        run: python -m pip install -r api/requirements.txt
+        run: python -m pip install -r requirements-dev.txt
       - name: Install Remotion dependencies
         working-directory: remotion
         run: npm ci
+      - name: Ensure headless Chromium
+        working-directory: remotion
+        run: npx remotion browser ensure
+      - name: Verify database migrations
+        run: VIKARA_DATABASE_URL=sqlite:////tmp/openmontage-ci.db alembic upgrade head
+      - name: Run static checks
+        run: ruff check --select F821 api engine workers blender/scripts tests
       - name: Run Python tests
         run: python -m pytest -ra
       - name: Type-check Remotion
@@ -39,3 +50,14 @@ jobs:
       - name: Validate Remotion compositions
         working-directory: remotion
         run: npx remotion compositions src/index.ts
+
+  container-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build API image
+        run: docker buildx build --load -f infrastructure/docker/Dockerfile.api -t openmontage-api:ci .
+      - name: Build rendering worker image
+        run: docker buildx build --load -f infrastructure/docker/Dockerfile.worker -t openmontage-worker:ci .

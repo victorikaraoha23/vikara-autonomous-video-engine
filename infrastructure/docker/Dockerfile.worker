@@ -1,0 +1,55 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HOME=/home/vikara \
+    NODE_ENV=production \
+    NPM_CONFIG_CACHE=/tmp/.npm \
+    BLENDER_USER_CONFIG=/tmp/blender-config \
+    BLENDER_USER_SCRIPTS=/tmp/blender-scripts \
+    BLENDER_USER_DATAFILES=/tmp/blender-datafiles
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       ca-certificates curl gnupg xz-utils ffmpeg blender fontconfig fonts-dejavu-core \
+       libnspr4 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+       libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+       libgbm1 libasound2 libpango-1.0-0 libatspi2.0-0 libxshmfence1 \
+       libx11-xcb1 libxcb-dri3-0 libgtk-3-0 libxss1 libxtst6 libdbus-1-3 \
+       libcairo2 libglib2.0-0 libxext6 libx11-6 libxcb1 \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+       | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
+       > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system vikara && useradd --system --gid vikara --create-home vikara
+WORKDIR /srv/vikara
+
+COPY api/requirements.txt ./api/requirements.txt
+COPY requirements-worker.txt ./requirements-worker.txt
+RUN pip install --no-cache-dir -r requirements-worker.txt
+
+COPY engine ./engine
+COPY api ./api
+COPY workers ./workers
+COPY blender ./blender
+COPY remotion ./remotion
+
+RUN cd remotion && npm ci --omit=dev \
+    && mkdir -p /data/jobs /data/assets \
+    && chown -R vikara:vikara /data /srv/vikara /home/vikara
+
+USER vikara
+RUN cd remotion && npx remotion browser ensure
+
+ENV VIKARA_DATA_DIR=/data \
+    VIKARA_RENDERS_DIR=/data/jobs \
+    VIKARA_ASSETS_DIR=/data/assets \
+    VIKARA_BLENDER_PATH=/usr/bin/blender
+
+CMD ["python", "-m", "workers.general_worker"]

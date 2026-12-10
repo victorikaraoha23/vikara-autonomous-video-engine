@@ -57,6 +57,7 @@ class Job(Base):
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "completed_at": self.completed_at.isoformat() if self.completed_at else None,
             "attempts": self.attempts,
+            "cancel_requested": self.cancel_requested,
         }
 
 

@@ -1,162 +1,93 @@
-# Vikara Autonomous Video Engine
+# OpenMontage — Autonomous Video Engine
 
-An AI-directed video-production engine: a topic, script, or brief goes in; a finished,
-quality-checked MP4 comes out. Built as a modular production system — AI plans and directs,
-deterministic scene code renders, automated QA evaluates, orchestration manages retries.
+OpenMontage turns a creative brief or script into a finished, quality-checked video. AI handles creative planning; deterministic rendering produces predictable output. The engine exposes an asynchronous API for automation systems such as n8n. Social publishing remains outside the renderer.
 
-See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
+## Production pipeline
 
-## Status: Phase 8 — n8n integration
+1. **Direct** — an AI provider converts a brief or script into a validated storyboard and VideoSpec. A caller may submit a validated VideoSpec directly.
+2. **Prepare** — resolve reusable visual assets, generate optional narration/music, and create captions.
+3. **Render** — render typography with Remotion and 3D scenes with trusted Blender templates; FFmpeg normalises, assembles and packages the output.
+4. **Validate** — technical QA blocks corrupt or nonconforming output. Optional AI creative review can request a bounded targeted revision.
+5. **Deliver** — persist the result, expose authenticated/signed downloads, and optionally notify n8n through signed callbacks.
 
-- **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
-  event history. SQLite fallback for local development.
-- **Remotion** render path from the original prototype, now DB-backed with a validated job
-  state machine, idempotency keys, cancel/retry endpoints, and checksummed outputs.
-- **Mixed 2D/3D rendering core**: validated `VideoSpec` scene plans drive Remotion typography
-  scenes, headless **Blender** 3D scenes (trusted templates, no generated code), and an
-  **FFmpeg** packaging pipeline (normalise → concat → thumbnail, with ffprobe verification).
-- **Docker Compose** environment (api, worker, postgres, redis) for the sandbox VM.
-- Structured JSON logging, optional API-key auth, Alembic migrations.
-- **DB-backed worker pool**: jobs are claimed atomically from PostgreSQL with heartbeats,
-  stale-job recovery, per-scene and per-stage checkpoints (one failed scene no longer
-  restarts the whole job), bounded retries with exponential backoff + jitter, cooperative
-  cancellation, and concurrency limits. Redis is an optional wakeup channel only; the
-  database stays the source of truth. A built-in inline worker keeps local dev one-command.
-- **AI director**: submit a topic/brief (or a script with `use_director`) and a configured
-  model provider returns a structured storyboard — brief, narration, and a validated
-  `VideoSpec`. Output passes strict Pydantic validation, gets one repair re-prompt on
-  malformed JSON, and is persisted as a checkpoint so retries never re-bill the LLM.
-  Provider adapters cover any OpenAI-compatible API plus Anthropic; no vendor SDK needed.
-- **Asset production**: every plan's visual needs are resolved from a reusable asset
-  library before rendering starts. Assets are produced by trusted Blender templates,
-  procedural ffmpeg gradients, or an optional image-generation adapter, then validated
-  (size budget, magic bytes / ffprobe) before entering the library. Deduplication by
-  content-hash of the asset key means retries and later jobs never pay twice, and each
-  job records full provenance (source, license, scenes used, validation status) in an
-  `assets/manifest.json`.
-- **Audio production**: the approved narration script is segmented onto the master
-  timeline and voiced through an optional OpenAI-compatible TTS adapter, mixed with a
-  procedural music bed (ducked under speech, limiter-guarded), and muxed into the final
-  MP4. Synchronised SRT/WebVTT captions are generated from the same timing, and every
-  segment's provider metadata and actual-vs-planned duration is recorded in an
-  `audio/manifest.json`.
-- **QA and revision**: every job passes deterministic technical QA (integrity,
-  duration, resolution, fps, encoding, audio presence and clipping, captions, asset
-  files, scene order, black/frozen-frame detection) before it can complete, with
-  reports and sampled frames persisted per job. Optional AI creative review reuses the
-  director provider to return a structured verdict; concrete findings feed a bounded
-  targeted-revision loop (validated re-plan → re-render only what changed). Jobs the
-  system cannot confidently approve are flagged for human review, never looped forever.
-- **n8n integration**: every terminal job state fires a signed webhook callback
-  (HMAC-SHA256 over the body, `X-Vikara-Signature`) that n8n can authenticate.
-  Callbacks are persisted and delivered by an independent dispatcher with bounded
-  retries and exponential backoff — a slow n8n endpoint never delays a render.
-  Callback URLs are SSRF-validated before use, and the completed video is fetched
-  through a short-lived signed download URL (or the API key), never pushed as a
-  payload.
-
-Next phases: Modal deployment (Phase 9), hardening (Phase 10).
+PostgreSQL is the production source of truth. Workers claim jobs with atomic conditional updates; Redis is intentionally not used. Database polling is simpler and sufficient until measured queue latency justifies a broker.
 
 ## Requirements
 
-- Node.js 20+ (Remotion rendering)
 - Python 3.11+
-- Docker (for the Compose environment)
+- Node.js 22+
+- FFmpeg and FFprobe
+- Blender for jobs containing 3D scenes
+- PostgreSQL for multi-worker deployment; SQLite is supported locally
 
-## Run locally
+## Local setup (PowerShell)
 
-The local path uses SQLite and the inline worker. PostgreSQL and Redis are only needed for
-the Docker Compose environment. Blender is optional unless a job contains `blender_3d` scenes.
+    python -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    pip install -r requirements-dev.txt
+    New-Item -ItemType Directory -Force data | Out-Null
+    Copy-Item .env.example .env
+    cd remotion
+    npm ci
+    cd ..
+    alembic upgrade head
+    uvicorn api.app.main:app --reload --port 8000
 
-### 1. Install dependencies (PowerShell)
+On macOS/Linux, activate with source .venv/bin/activate. Install FFmpeg separately. Install Blender when you intend to render 3D scenes.
 
-From the repository root:
+The local API starts one managed inline worker when VIKARA_INLINE_WORKER=true. For AI-directed briefs and scripts, configure VIKARA_DIRECTOR_PROVIDER, VIKARA_DIRECTOR_MODEL, and VIKARA_DIRECTOR_API_KEY. OpenAI-compatible providers are supported. A caller can submit a complete VideoSpec without an AI provider.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r api/requirements.txt
-cd remotion
-npm ci
-cd ..
-```
+New jobs default to portrait 1080×1920 at 30 fps and 30 seconds. Set width, height, fps, and target_seconds to produce other formats and durations.
 
-On macOS/Linux, activate with `source .venv/bin/activate` instead.
+Open http://localhost:8000/docs for the API contract.
 
-### 2. Configure local environment
+## API
 
-```powershell
-Copy-Item .env.example .env
-```
+- POST /v1/jobs — submit exactly one brief, script, or validated spec; returns 202 and a job ID.
+- GET /v1/jobs/{id} — job status and cancellation state.
+- GET /v1/jobs/{id}/events and /stages — execution history.
+- POST /v1/jobs/{id}/cancel — request cooperative cancellation.
+- POST /v1/jobs/{id}/retry — retry a failed job with a fresh attempt budget.
+- GET /v1/jobs/{id}/result — result metadata and QA summary.
+- GET /v1/jobs/{id}/video — retrieve the final MP4.
+- GET /v1/jobs/{id}/download-url — issue a short-lived signed video URL.
+- GET /v1/jobs/{id}/captions/{srt|vtt} — retrieve generated captions.
+- GET /v1/health and /v1/ready — liveness and database readiness.
 
-Edit `.env` for local development and set:
+Job-management endpoints and download-url require X-API-Key when VIKARA_API_KEY is configured. Result, video, and caption retrieval accept either the API key or a job-scoped signed token. The old /jobs and /health aliases remain for compatibility.
 
-```dotenv
-VIKARA_DATABASE_URL=sqlite:///./video_engine.db
-VIKARA_DATA_DIR=./data
-VIKARA_RENDERS_DIR=./data/jobs
-VIKARA_REDIS_URL=
-VIKARA_INLINE_WORKER=true
-```
+## n8n callbacks
 
-Keep `VIKARA_API_KEY` empty for local testing, or set a key and send it in the `X-API-Key`
-header. Do not commit `.env`.
+Include callback_url in a job request. Configure:
 
-### 3. Start the API
+- VIKARA_SIGNING_SECRET — random secret of at least 32 characters in production.
+- VIKARA_PUBLIC_BASE_URL — public HTTPS origin of the engine.
+- VIKARA_WEBHOOK_ALLOWED_HOSTS — exact callback hostnames, e.g. ["n8n.example.com"].
 
-From the repository root with the virtual environment active:
+A non-empty exact-host allowlist is required in every environment. Production callback URLs must use HTTPS and match the allowlist. Private-network destinations are denied by default; only explicitly enable them for a trusted local n8n instance. Callbacks are HMAC-signed and retried independently. Completed-job callbacks receive absolute, short-lived signed result and video URLs generated fresh for each delivery attempt; those tokens are not stored in the callback queue. Failed/cancelled callbacks carry terminal status and error details.
 
-```powershell
-uvicorn api.app.main:app --reload --port 8000
-```
+## Docker Compose
 
-Open `http://localhost:8000/docs` for the API schema.
+Copy .env.example to .env. Set POSTGRES_PASSWORD to a random 32+ character hexadecimal value (for example, openssl rand -hex 32). Then run:
 
-### 4. Submit a script
+    docker compose up --build
 
-```powershell
-$body = @{ title = 'LoopLore: Why We Overthink'; script = 'Your brain is designed to detect threats. Sometimes it treats uncertainty like danger.' } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri http://localhost:8000/v1/jobs -ContentType 'application/json' -Body $body
-```
+Compose runs PostgreSQL, a one-shot Alembic migration service, a lean API container, and a separate rendering worker image containing Python, Node/Remotion, Blender, FFmpeg and headless-browser libraries. API and worker share the job volume. PostgreSQL is not published to the host. The API and worker run non-root with read-only root filesystems and dropped Linux capabilities.
 
-Poll `GET /v1/jobs/{job_id}`, then download `GET /v1/jobs/{job_id}/video` when completed.
-Other endpoints: `/v1/jobs/{id}/events`, `/v1/jobs/{id}/stages`, `/v1/jobs/{id}/cancel`,
-`/v1/jobs/{id}/retry`, `/v1/jobs/{id}/result`, `/v1/jobs/{id}/download-url`, `/v1/health`,
-and `/v1/ready`. The legacy `/jobs` and `/health` paths from the original prototype still
-work. Add `callback_url` to the job payload to receive a signed webhook when the job
-finishes; set `VIKARA_SIGNING_SECRET` to enable signatures and signed download URLs.
+For production, set VIKARA_ENVIRONMENT=production, a 32+ character API key and signing secret, VIKARA_PUBLIC_BASE_URL to HTTPS, a callback host allowlist, and VIKARA_INLINE_WORKER=false. Production configuration fails closed when these requirements are not met.
 
-### Run with Docker Compose (PostgreSQL + Redis)
+## Development and verification
 
-Copy `.env.example` to `.env`, set a strong `POSTGRES_PASSWORD`, and make the password in
-`VIKARA_DATABASE_URL` match it. Then run:
+    ruff check --select F821 api engine workers blender/scripts tests
+    python -m pytest -ra
+    cd remotion && npx tsc --noEmit && npx remotion compositions src/index.ts
 
-```powershell
-docker compose up --build
-```
+Use alembic upgrade head for schema changes. Production processes never call create_all; Alembic is the schema authority.
 
-The API is published on `127.0.0.1:8000`; PostgreSQL and Redis remain internal to the Compose
-network.
+## Scope boundaries and remaining infrastructure
 
-## Development
+OpenMontage produces and validates video artifacts and exposes a job API. n8n orchestrates workflows and Buffer (or another publisher) distributes approved outputs. Platform-specific publishing logic does not belong in the rendering engine.
 
-```bash
-python -m pytest            # unit + integration tests (SQLite, no external services)
-alembic upgrade head        # apply migrations to a fresh database
-```
+The current filesystem artifact store is suitable for local/Compose execution only. Shared object storage and a Modal worker adapter are required before ephemeral multi-host cloud rendering. They are intentionally not disguised as completed features.
 
-## Limitations
-
-Before production: object storage for artifacts (renders live on the local disk of
-the api/worker containers), AI-generated *visual* assets beyond simple imagery (image
-generation requires configuring an OpenAI-compatible images provider; procedural
-geometry/gradients are always available), AI-generated video footage, and multimodal
-(image-based) creative review — the current creative QA reviews the production plan
-and narration as text. Narration requires configuring an OpenAI-compatible TTS
-provider; without one, narration segments are recorded as skipped in the audio
-manifest and videos ship with the procedural music bed only. Webhook callbacks and
-signed download URLs require setting `VIKARA_SIGNING_SECRET`; without it, callbacks
-are delivered unsigned and the download-url endpoint returns 400.
-
-Remotion has its own licensing terms. Verify the current licence and commercial eligibility
-before monetised/commercial use.
+Review Remotion's current licence and commercial terms before monetised use.

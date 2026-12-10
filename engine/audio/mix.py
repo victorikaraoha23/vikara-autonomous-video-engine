@@ -59,13 +59,13 @@ def mix_audio(
         narration_mix = "".join(labels)
         filters += (
             f"{narration_mix}amix=inputs={len(labels)}:normalize=0,"
-            f"apad=whole_dur={music_duration:.3f}[voice];"
+            f"apad=whole_dur={music_duration:.3f},asplit=2[voice_sidechain][voice_mix];"
         )
         filters += (
-            f"[mus][voice]sidechaincompress=threshold=0.02:ratio=6:"
+            f"[mus][voice_sidechain]sidechaincompress=threshold=0.02:ratio=6:"
             f"attack=20:release=400[duck];"
         )
-        filters += f"[duck][voice]amix=inputs=2:duration=first:normalize=0,alimiter=limit={LIMIT_CEILING}[out]"
+        filters += f"[duck][voice_mix]amix=inputs=2:duration=first:normalize=0,alimiter=limit={LIMIT_CEILING}[out]"
     elif narration:
         narration_mix = "".join(labels)
         filters += (

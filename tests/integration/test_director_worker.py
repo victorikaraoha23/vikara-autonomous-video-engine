@@ -117,8 +117,8 @@ def test_directed_retry_reuses_validated_spec_without_provider_call(worker: Work
     assert repo.get(claimed.id).status == "completed"
     assert len(provider.calls) == 1
 
-    repo.transition(claimed.id, "queued", stage="direct", error=None)
-    repo.update(claimed.id, claimed_by=None)
+    repo.update(claimed.id, status="failed", claimed_by=None, heartbeat_at=None)
+    repo.transition(claimed.id, "queued", stage="direct", error=None, attempts=0)
     claimed_again = repo.claim_next_queued(worker.worker_id)
     worker.process_job(claimed_again.id)
     finished = repo.get(claimed.id)
@@ -126,14 +126,14 @@ def test_directed_retry_reuses_validated_spec_without_provider_call(worker: Work
     assert len(provider.calls) == 1
 
 
-def test_script_with_use_director_sends_script_to_provider(worker: Worker, monkeypatch):
+def test_script_input_always_uses_director(worker: Worker, monkeypatch):
     repo = JobRepository()
     script = "The clock ticks once. Then it ticks again, slower."
     repo.create(
         worker_module.Job(
             **_brief_job(
                 "job_script_directed",
-                request={"script": script, "use_director": True, "width": 320, "height": 568, "fps": 30},
+                request={"script": script, "width": 320, "height": 568, "fps": 30},
             )
         )
     )
@@ -141,9 +141,27 @@ def test_script_with_use_director_sends_script_to_provider(worker: Worker, monke
     monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
     claimed = repo.claim_next_queued(worker.worker_id)
     worker.process_job(claimed.id)
-    system, prompt = provider.calls[0]
+    _system, prompt = provider.calls[0]
     assert script in prompt
     assert "VERBATIM" in prompt
     finished = repo.get(claimed.id)
     assert finished.status == "failed"
     assert "invalid storyboard" in finished.error
+
+ 
+def test_director_metadata_is_passed_into_render_pipeline(worker: Worker, monkeypatch):
+    repo = JobRepository()
+    repo.create(worker_module.Job(**_brief_job("job_director_metadata")))
+    provider = FakeProvider([plan_text()])
+    monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
+    captured = {}
+    monkeypatch.setattr(
+        worker,
+        "_render_and_complete",
+        lambda job, spec: captured.update(job=job, spec=spec),
+    )
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker._execute_directed_job(claimed)
+    assert captured["job"].narration_script == "Time behaves differently near a black hole."
+    assert captured["job"].title == "The Clock and the Black Hole"
+    assert len(captured["spec"].scenes) == 2

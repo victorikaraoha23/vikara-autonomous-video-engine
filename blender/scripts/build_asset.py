@@ -53,7 +53,7 @@ def main() -> None:
     payload = json.loads(payload_path.read_text(encoding="utf-8"))
     build_asset(payload)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(output_path))
+    bpy.ops.wm.save_as_mainfile(filepath=str(output_path), check_existing=False)
     print(f"ASSET_OK {output_path}")
 
 

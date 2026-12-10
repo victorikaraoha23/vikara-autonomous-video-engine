@@ -1,29 +1,27 @@
-FROM python:3.12-slim AS base
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    HOME=/tmp
 
 RUN groupadd --system vikara && useradd --system --gid vikara --create-home vikara
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu-core ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /srv/vikara
 
-COPY api/requirements.txt /srv/vikara/api/requirements.txt
+COPY api/requirements.txt ./api/requirements.txt
 RUN pip install --no-cache-dir -r api/requirements.txt
 
-COPY api /srv/vikara/api
-COPY engine /srv/vikara/engine
-COPY remotion /srv/vikara/remotion
+COPY api ./api
+COPY engine ./engine
+COPY alembic.ini ./alembic.ini
 
-RUN mkdir -p /data/jobs && chown -R vikara:vikara /data /srv/vikara
+RUN mkdir -p /data && chown -R vikara:vikara /data /srv/vikara
 USER vikara
 
 ENV VIKARA_DATA_DIR=/data \
-    VIKARA_RENDERS_DIR=/data/jobs
+    VIKARA_RENDERS_DIR=/data/jobs \
+    VIKARA_ASSETS_DIR=/data/assets
 
 EXPOSE 8000
 

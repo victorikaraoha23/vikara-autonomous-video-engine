@@ -9,6 +9,7 @@ from pathlib import Path
 from engine.animation.scene_spec import BlenderScene
 from engine.animation.timeline import TimelineEntry
 from engine.config import get_settings
+from engine.rendering.ffmpeg import _tool_paths
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +53,14 @@ def render_blender_scene(
     spec_path = output_path.parent / f"{scene.scene_id}_spec.json"
     spec_path.write_text(json.dumps(spec_payload), encoding="utf-8")
 
+    frames_dir = output_path.parent / f"{scene.scene_id}_frames"
+    if frames_dir.exists():
+        shutil.rmtree(frames_dir)
+    frames_dir.mkdir(parents=True, exist_ok=True)
     command = [
         binary, "-b", "-noaudio",
         "-P", str(BLENDER_SCRIPT),
-        "--", str(spec_path), str(output_path),
+        "--", str(spec_path), str(frames_dir),
     ]
     logger.info(
         "Rendering Blender scene",
@@ -69,9 +74,27 @@ def render_blender_scene(
         timeout=timeout or settings.render_timeout_seconds,
         env=_render_env(),
     )
-    if result.returncode != 0 or not output_path.exists():
+    if result.returncode != 0:
         detail = (result.stderr or result.stdout)[-5000:]
         raise RuntimeError(f"Blender render failed for {scene.scene_id}: {detail}")
+
+    ffmpeg, _ = _tool_paths()
+    encode = [
+        ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+        "-framerate", str(spec_meta["fps"]), "-start_number", "0",
+        "-i", str(frames_dir / "frame_%04d.png"),
+        "-frames:v", str(entry.duration_frames),
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        str(output_path),
+    ]
+    encoded = subprocess.run(
+        encode, capture_output=True, text=True,
+        timeout=timeout or settings.render_timeout_seconds,
+    )
+    if encoded.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+        detail = (encoded.stderr or encoded.stdout)[-5000:]
+        raise RuntimeError(f"FFmpeg encoding failed for {scene.scene_id}: {detail}")
     return output_path
 
 
