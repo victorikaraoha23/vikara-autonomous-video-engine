@@ -6,7 +6,7 @@ deterministic scene code renders, automated QA evaluates, orchestration manages 
 
 See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
 
-## Status: Phase 6 — Audio production
+## Status: Phase 7 — QA and revision
 
 - **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
   event history. SQLite fallback for local development.
@@ -40,9 +40,16 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture an
   MP4. Synchronised SRT/WebVTT captions are generated from the same timing, and every
   segment's provider metadata and actual-vs-planned duration is recorded in an
   `audio/manifest.json`.
+- **QA and revision**: every job passes deterministic technical QA (integrity,
+  duration, resolution, fps, encoding, audio presence and clipping, captions, asset
+  files, scene order, black/frozen-frame detection) before it can complete, with
+  reports and sampled frames persisted per job. Optional AI creative review reuses the
+  director provider to return a structured verdict; concrete findings feed a bounded
+  targeted-revision loop (validated re-plan → re-render only what changed). Jobs the
+  system cannot confidently approve are flagged for human review, never looped forever.
 
-Next phases: autonomous QA (Phase 7), n8n integration (Phase 8), Modal deployment
-(Phase 9).
+Next phases: n8n integration (Phase 8), Modal deployment (Phase 9), hardening
+(Phase 10).
 
 ## Requirements
 
@@ -135,9 +142,11 @@ alembic upgrade head        # apply migrations to a fresh database
 Before production: object storage for artifacts, secured callbacks to n8n, AI-generated
 *visual* assets beyond simple imagery (image generation requires configuring an
 OpenAI-compatible images provider; procedural geometry/gradients are always available),
-AI-generated video footage, and full QA (Phase 7). Narration requires configuring an
-OpenAI-compatible TTS provider; without one, narration segments are recorded as skipped
-in the audio manifest and videos ship with the procedural music bed only.
+AI-generated video footage, and multimodal (image-based) creative review — the current
+creative QA reviews the production plan and narration as text. Narration requires
+configuring an OpenAI-compatible TTS provider; without one, narration segments are
+recorded as skipped in the audio manifest and videos ship with the procedural music
+bed only.
 
 Remotion has its own licensing terms. Verify the current licence and commercial eligibility
 before monetised/commercial use.

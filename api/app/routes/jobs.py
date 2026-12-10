@@ -177,6 +177,21 @@ def get_result(job_id: str, repo: JobRepository = Depends(get_job_repository)):
                 "vtt_url": f"/v1/jobs/{job.id}/captions/vtt",
                 "events": captions.get("events"),
             }
+    qa_dir = Path(job.output_file or "").parent / "qa"
+    technical_path = qa_dir / "technical_report.json"
+    if technical_path.exists():
+        technical = json.loads(technical_path.read_text(encoding="utf-8"))
+        qa_summary = {
+            "technical_passed": technical.get("passed", False),
+            "failures": technical.get("failures", []),
+        }
+        creative_path = qa_dir / "creative_report.json"
+        if creative_path.exists():
+            creative = json.loads(creative_path.read_text(encoding="utf-8"))
+            qa_summary["creative_passed"] = creative.get("passed")
+            qa_summary["creative_summary"] = creative.get("summary")
+            qa_summary["needs_human_review"] = not creative.get("passed", False)
+        result["qa"] = qa_summary
     return result
 
 

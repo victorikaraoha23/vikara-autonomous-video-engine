@@ -96,6 +96,7 @@ def test_worker_executes_queued_spec_job(worker: Worker):
         "validate": "completed",
         "assets": "completed",
         "audio": "completed",
+        "qa": "completed",
         "render": "completed",
     }
 

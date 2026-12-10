@@ -61,6 +61,23 @@ class Settings(BaseSettings):
     narration_timeout_seconds: float = Field(default=120.0, ge=1)
     music_volume: float = Field(default=0.35, ge=0.0, le=1.0)
 
+    qa_duration_tolerance_seconds: float = Field(
+        default=1.0,
+        ge=0,
+        description="Allowed |actual - planned| duration before technical QA fails.",
+    )
+    qa_max_creative_revisions: int = Field(
+        default=1,
+        ge=0,
+        le=5,
+        description="Bounded targeted-revision rounds when creative QA fails.",
+    )
+    qa_creative_review: bool = Field(
+        default=False,
+        description="Enable AI creative review (uses the director provider).",
+    )
+    qa_max_sample_frames: int = Field(default=12, ge=1, le=60)
+
     api_key: str | None = Field(
         default=None,
         description="When set, mutating endpoints require X-API-Key.",
