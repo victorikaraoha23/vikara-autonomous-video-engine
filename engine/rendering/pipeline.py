@@ -12,7 +12,14 @@ from engine.rendering.checkpoints import (
     PipelineCheckpoint,
     scene_input_hash,
 )
-from engine.rendering.ffmpeg import _sha256, concat_clips, extract_thumbnail, normalise_clip, probe
+from engine.rendering.ffmpeg import (
+    _sha256,
+    concat_clips,
+    extract_thumbnail,
+    mux_audio,
+    normalise_clip,
+    probe,
+)
 from engine.rendering.remotion_renderer import remotion_version, render_typography_scene
 
 logger = logging.getLogger(__name__)
@@ -22,11 +29,13 @@ def render_video_spec(
     spec: VideoSpec,
     output_dir: Path,
     checkpoint: PipelineCheckpoint | None = None,
+    audio_path: Path | None = None,
 ) -> dict:
     """Render a validated VideoSpec end-to-end: scenes -> normalised clips -> final MP4.
 
     With a checkpoint, completed scenes are reused across retries and the
     pipeline aborts promptly (JobCancelled) when cancellation is requested.
+    With audio_path, the produced mix is muxed into the final MP4 at packaging.
     """
     timeline = build_timeline(spec)
     meta = {"width": spec.width, "height": spec.height, "fps": spec.fps}
@@ -84,6 +93,12 @@ def render_video_spec(
 
     final_path = output_dir / "final.mp4"
     concat_clips(normalised, final_path)
+    audio_muxed = False
+    if audio_path is not None and Path(audio_path).exists():
+        muxed_path = output_dir / "final_muxed.mp4"
+        mux_audio(final_path, Path(audio_path), muxed_path)
+        muxed_path.replace(final_path)
+        audio_muxed = True
     thumbnail_path = output_dir / "thumbnail.jpg"
     extract_thumbnail(final_path, thumbnail_path, at_second=min(1.0, timeline.total_seconds / 2))
     probed = probe(final_path)
@@ -93,6 +108,7 @@ def render_video_spec(
         "output_checksum": _sha256(final_path),
         "thumbnail": str(thumbnail_path),
         "renderer_version": "pipeline-1",
+        "audio_muxed": audio_muxed,
         "timeline": timeline_to_dict(timeline),
         "probed": {
             "duration_seconds": probed.duration_seconds,

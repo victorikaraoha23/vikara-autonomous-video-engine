@@ -160,6 +160,23 @@ def get_result(job_id: str, repo: JobRepository = Depends(get_job_repository)):
     if asset_manifest_path.exists():
         asset_manifest = json.loads(asset_manifest_path.read_text(encoding="utf-8"))
         result["assets"] = asset_manifest.get("assets", [])
+    audio_manifest_path = Path(job.output_file or "").parent / "audio" / "manifest.json"
+    if audio_manifest_path.exists():
+        audio_manifest = json.loads(audio_manifest_path.read_text(encoding="utf-8"))
+        result["audio"] = {
+            "audio_present": audio_manifest.get("audio_present", False),
+            "narration_provider": audio_manifest.get("narration_provider"),
+            "segments": audio_manifest.get("segments", []),
+            "music": audio_manifest.get("music"),
+            "mix": audio_manifest.get("mix"),
+        }
+        captions = audio_manifest.get("captions")
+        if captions:
+            result["captions"] = {
+                "srt_url": f"/v1/jobs/{job.id}/captions/srt",
+                "vtt_url": f"/v1/jobs/{job.id}/captions/vtt",
+                "events": captions.get("events"),
+            }
     return result
 
 
@@ -174,3 +191,23 @@ def get_video(job_id: str, repo: JobRepository = Depends(get_job_repository)):
     if not path or not Path(path).exists():
         raise HTTPException(404, "Rendered file not found")
     return FileResponse(path, media_type="video/mp4", filename=f"{job_id}.mp4")
+
+
+@router.get("/jobs/{job_id}/captions/{format}")
+def get_captions(
+    job_id: str,
+    format: str,
+    repo: JobRepository = Depends(get_job_repository),
+):
+    if format not in ("srt", "vtt"):
+        raise HTTPException(404, "Unknown caption format")
+    job = repo.get(job_id)
+    if job is None:
+        raise HTTPException(404, "Job not found")
+    if job.status != "completed":
+        raise HTTPException(409, "Captions are not ready")
+    path = Path(job.output_file or "").parent / f"captions.{format}"
+    if not path.exists():
+        raise HTTPException(404, "Captions not generated for this job")
+    media_type = "application/x-subrip" if format == "srt" else "text/vtt"
+    return FileResponse(path, media_type=media_type, filename=f"{job_id}.{format}")

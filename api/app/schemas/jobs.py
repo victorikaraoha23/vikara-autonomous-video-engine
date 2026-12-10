@@ -17,6 +17,14 @@ class CreateJobRequest(BaseModel):
     height: int = Field(default=1080, ge=64, le=4096)
     fps: int = Field(default=30)
     target_seconds: float = Field(default=30.0, gt=0, le=600)
+    include_music: bool = Field(
+        default=True,
+        description="Add a procedural music bed, ducked under narration.",
+    )
+    include_captions: bool = Field(
+        default=True,
+        description="Generate SRT and WebVTT captions from the narration.",
+    )
     title: str = Field(default="A short story", max_length=120)
     idempotency_key: str | None = Field(default=None, max_length=128)
 

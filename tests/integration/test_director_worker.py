@@ -95,7 +95,12 @@ def test_directed_brief_job_renders(worker: Worker, monkeypatch):
     assert finished.spec is not None
     assert finished.scenes == ["scene_001", "scene_002"]
     stages = {s.stage: s.status for s in worker.stages.get_stages(claimed.id)}
-    assert stages == {"direct": "completed", "assets": "completed", "render": "completed"}
+    assert stages == {
+        "direct": "completed",
+        "assets": "completed",
+        "audio": "completed",
+        "render": "completed",
+    }
     events = [event.event for event in repo.get_events(claimed.id)]
     assert "storyboard_validated" in events
 
