@@ -368,7 +368,7 @@ class Worker:
             (job.request or {}).get("render_profile", self.settings.render_profile)
         )
         request = job.request or {}
-        quality_profile = request.get("quality_profile", "production")
+        quality_profile = request.get("quality_profile", "standard")
         captions_path = Path(job_dir(job.id)) / "captions.srt"
         if quality_profile == "production" and not captions_path.is_file():
             raise PermanentJobError("Production profile requires captions.srt before rendering.")
@@ -404,7 +404,7 @@ class Worker:
         if audio_manifest_path.exists():
             audio_manifest = json.loads(audio_manifest_path.read_text(encoding="utf-8"))
 
-        quality_profile = request.get("quality_profile", "production")
+        quality_profile = request.get("quality_profile", "standard")
         technical = run_technical_qa(
             spec,
             output_dir,
