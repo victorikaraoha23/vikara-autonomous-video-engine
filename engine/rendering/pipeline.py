@@ -7,14 +7,27 @@ from pathlib import Path
 from engine.animation.scene_spec import BlenderScene, TypographyScene, VideoSpec
 from engine.animation.timeline import build_timeline, timeline_to_dict
 from engine.rendering.blender_renderer import render_blender_scene
+from engine.rendering.checkpoints import (
+    JobCancelled,
+    PipelineCheckpoint,
+    scene_input_hash,
+)
 from engine.rendering.ffmpeg import _sha256, concat_clips, extract_thumbnail, normalise_clip, probe
 from engine.rendering.remotion_renderer import remotion_version, render_typography_scene
 
 logger = logging.getLogger(__name__)
 
 
-def render_video_spec(spec: VideoSpec, output_dir: Path) -> dict:
-    """Render a validated VideoSpec end-to-end: scenes -> normalised clips -> final MP4."""
+def render_video_spec(
+    spec: VideoSpec,
+    output_dir: Path,
+    checkpoint: PipelineCheckpoint | None = None,
+) -> dict:
+    """Render a validated VideoSpec end-to-end: scenes -> normalised clips -> final MP4.
+
+    With a checkpoint, completed scenes are reused across retries and the
+    pipeline aborts promptly (JobCancelled) when cancellation is requested.
+    """
     timeline = build_timeline(spec)
     meta = {"width": spec.width, "height": spec.height, "fps": spec.fps}
     scenes_dir = output_dir / "scenes"
@@ -24,16 +37,39 @@ def render_video_spec(spec: VideoSpec, output_dir: Path) -> dict:
 
     scene_outputs: dict[str, dict] = {}
     for scene, entry in zip(spec.scenes, timeline.entries):
+        if checkpoint is not None and checkpoint.should_cancel():
+            raise JobCancelled(f"Cancelled before {scene.scene_id}")
         raw_clip = scenes_dir / f"{scene.scene_id}.mp4"
-        if isinstance(scene, TypographyScene):
-            render_typography_scene(scene, entry, meta, raw_clip)
-            renderer = f"remotion-{remotion_version()}"
-        elif isinstance(scene, BlenderScene):
-            render_blender_scene(scene, entry, meta, raw_clip)
-            renderer = "blender"
-        else:
-            raise RuntimeError(f"Unsupported scene type: {type(scene).__name__}")
+        input_hash = scene_input_hash(scene, meta)
+        if checkpoint is not None:
+            reused = checkpoint.completed_scene(scene.scene_id, input_hash)
+            if reused is not None and reused.exists():
+                logger.info(
+                    "Reusing completed scene checkpoint",
+                    extra={"extra": {"scene_id": scene.scene_id}},
+                )
+                raw_clip = reused
+                scene_outputs[scene.scene_id] = {
+                    "renderer": "checkpoint",
+                    "clip": str(raw_clip),
+                }
+                continue
+        try:
+            if isinstance(scene, TypographyScene):
+                render_typography_scene(scene, entry, meta, raw_clip)
+                renderer = f"remotion-{remotion_version()}"
+            elif isinstance(scene, BlenderScene):
+                render_blender_scene(scene, entry, meta, raw_clip)
+                renderer = "blender"
+            else:
+                raise RuntimeError(f"Unsupported scene type: {type(scene).__name__}")
+        except Exception as exc:
+            if checkpoint is not None:
+                checkpoint.record_scene_failure(scene.scene_id, str(exc))
+            raise
         scene_outputs[scene.scene_id] = {"renderer": renderer, "clip": str(raw_clip)}
+        if checkpoint is not None:
+            checkpoint.record_scene(scene.scene_id, input_hash, renderer, str(raw_clip))
         logger.info(
             "Scene rendered", extra={"extra": {"scene_id": scene.scene_id, "renderer": renderer}}
         )
@@ -42,7 +78,8 @@ def render_video_spec(spec: VideoSpec, output_dir: Path) -> dict:
     for entry in timeline.entries:
         raw_clip = Path(scene_outputs[entry.scene_id]["clip"])
         target = normalised_dir / f"{entry.scene_id}.mp4"
-        normalise_clip(raw_clip, target, spec.width, spec.height, spec.fps)
+        if not target.exists():
+            normalise_clip(raw_clip, target, spec.width, spec.height, spec.fps)
         normalised.append(target)
 
     final_path = output_dir / "final.mp4"

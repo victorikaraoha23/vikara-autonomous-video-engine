@@ -4,7 +4,7 @@ TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled"})
 
 ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "queued": frozenset({"rendering", "failed", "cancelled"}),
-    "rendering": frozenset({"completed", "failed", "cancelled"}),
+    "rendering": frozenset({"completed", "failed", "cancelled", "queued"}),
     "completed": frozenset(),
     "failed": frozenset({"queued"}),
     "cancelled": frozenset({"queued"}),

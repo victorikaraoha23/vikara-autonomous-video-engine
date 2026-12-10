@@ -33,6 +33,16 @@ class Settings(BaseSettings):
 
     redis_url: str = Field(default="redis://localhost:6379/0")
 
+    worker_poll_interval_seconds: float = Field(default=2.0, ge=0.1)
+    worker_max_concurrent: int = Field(default=1, ge=1, le=64)
+    worker_heartbeat_interval_seconds: float = Field(default=10.0, ge=1)
+    worker_heartbeat_ttl_seconds: int = Field(default=60, ge=5)
+    inline_worker: bool = Field(
+        default=True,
+        description="Dev mode: API process also runs an inline worker thread. "
+        "Disable in deployment where the worker service owns rendering.",
+    )
+
     blender_path: str | None = Field(
         default=None,
         description="Path to a headless Blender binary; defaults to PATH lookup.",

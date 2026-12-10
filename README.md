@@ -6,7 +6,7 @@ deterministic scene code renders, automated QA evaluates, orchestration manages 
 
 See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
 
-## Status: Phase 2 — rendering core
+## Status: Phase 3 — job orchestration
 
 - **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
   event history. SQLite fallback for local development.
@@ -17,9 +17,13 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture an
   **FFmpeg** packaging pipeline (normalise → concat → thumbnail, with ffprobe verification).
 - **Docker Compose** environment (api, worker, postgres, redis) for the sandbox VM.
 - Structured JSON logging, optional API-key auth, Alembic migrations.
+- **DB-backed worker pool**: jobs are claimed atomically from PostgreSQL with heartbeats,
+  stale-job recovery, per-scene and per-stage checkpoints (one failed scene no longer
+  restarts the whole job), bounded retries with exponential backoff + jitter, cooperative
+  cancellation, and concurrency limits. Redis is an optional wakeup channel only; the
+  database stays the source of truth. A built-in inline worker keeps local dev one-command.
 
-Next phases: Redis-backed workers with crash recovery (Phase 3), AI director (Phase 4),
-asset production (Phase 5).
+Next phases: AI director (Phase 4), asset production (Phase 5), audio production (Phase 6).
 
 ## Requirements
 
@@ -80,11 +84,10 @@ python -m pytest            # unit + integration tests (SQLite, no external serv
 alembic upgrade head        # apply migrations to a fresh database
 ```
 
-## Prototype limitations
+## Limitations
 
-Job rendering still runs in a background thread inside the API process; Phase 3 moves it to
-Redis-backed workers. Before production: object storage for artifacts, secured callbacks to
-n8n, and full QA.
+Before production: object storage for artifacts, secured callbacks to n8n, AI-directed scene
+planning (Phase 4), and full QA.
 
 Remotion has its own licensing terms. Verify the current licence and commercial eligibility
 before monetised/commercial use.

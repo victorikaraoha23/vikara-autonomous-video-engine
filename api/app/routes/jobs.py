@@ -19,28 +19,29 @@ from api.app.schemas.jobs import (
 )
 from engine.database.models import Job
 from engine.database.repositories import JobRepository
+from engine.orchestration import queue
 from engine.orchestration.state_machine import is_terminal, validate_transition
-from engine.rendering.dispatcher import render_job
 from engine.rendering.remotion_renderer import split_script
 
 router = APIRouter(dependencies=[Depends(require_api_key)])
 
-RENDER_STATUS_TO_PROGRESS = {"queued": 0, "rendering": 40, "completed": 100}
-
 
 def _spawn_render(job_id: str) -> None:
-    """Phase 1 keeps in-process background rendering; Phase 3 moves this to workers."""
-    import threading
+    """Dev mode: run an inline worker thread. In deployment the worker service polls the database."""
+    settings = get_settings()
+    if settings.inline_worker:
+        from engine.orchestration.worker import run_job_now
 
-    threading.Thread(target=render_job, args=(job_id,), daemon=True).start()
+        threading.Thread(target=run_job_now, args=(job_id,), daemon=True).start()
+    else:
+        queue.notify_job_ready()
 
 
 def _status_response(job: Job) -> JobStatusResponse:
-    data = JobStatusResponse(
+    return JobStatusResponse(
         **job.to_dict(),
         video_url=f"/v1/jobs/{job.id}/video" if job.status == "completed" else None,
     )
-    return data
 
 
 @router.post("/jobs", status_code=202, response_model=CreateJobResponse)
@@ -90,9 +91,16 @@ def get_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
 def get_job_events(job_id: str, repo: JobRepository = Depends(get_job_repository)):
     if repo.get(job_id) is None:
         raise HTTPException(404, "Job not found")
-    return [
-        JobEventResponse(**event.to_dict()) for event in repo.get_events(job_id)
-    ]
+    return [JobEventResponse(**event.to_dict()) for event in repo.get_events(job_id)]
+
+
+@router.get("/jobs/{job_id}/stages")
+def get_job_stages(job_id: str, repo: JobRepository = Depends(get_job_repository)):
+    from engine.database.repositories import JobStageRepository
+
+    if repo.get(job_id) is None:
+        raise HTTPException(404, "Job not found")
+    return [stage.to_dict() for stage in JobStageRepository().get_stages(job_id)]
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobStatusResponse)
@@ -102,8 +110,9 @@ def cancel_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
         raise HTTPException(404, "Job not found")
     if is_terminal(job.status):
         raise HTTPException(409, f"Job is already {job.status}")
-    validate_transition(job.status, "cancelled")
-    updated = repo.transition(job_id, "cancelled", stage=job.stage)
+    if not repo.request_cancel(job_id):
+        raise HTTPException(409, "Job cannot be cancelled")
+    updated = repo.get(job_id)
     assert updated is not None
     return _status_response(updated)
 
@@ -116,7 +125,9 @@ def retry_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
     if job.status != "failed":
         raise HTTPException(409, f"Only failed jobs can be retried (status: {job.status})")
     validate_transition("failed", "queued")
-    updated = repo.transition(job_id, "queued", stage="render", error=None)
+    updated = repo.transition(
+        job_id, "queued", stage="render", error=None, next_attempt_at=None
+    )
     assert updated is not None
     _spawn_render(job_id)
     return RetryJobResponse(job_id=job_id, status="queued")
