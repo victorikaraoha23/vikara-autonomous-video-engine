@@ -126,7 +126,7 @@ def plan_job_audio(
         segment_entries.append(entry)
 
     # Avoid introducing an audio track into explicitly silent jobs.
-    if include_music or narration:
+    if include_music or narration_script:
         # Generate restrained, deterministic sound accents from scene semantics.
         sfx_dir = audio_dir / "sfx"
         for scene_index, (scene, timeline_entry) in enumerate(zip(spec.scenes, timeline.entries)):
