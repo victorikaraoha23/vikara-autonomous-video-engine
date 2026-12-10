@@ -84,6 +84,7 @@ def test_worker_produces_narration_music_captions_and_muxes(worker: Worker, fake
         "validate": "completed",
         "assets": "completed",
         "audio": "completed",
+        "qa": "completed",
         "render": "completed",
     }
 

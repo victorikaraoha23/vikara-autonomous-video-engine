@@ -99,6 +99,7 @@ def test_directed_brief_job_renders(worker: Worker, monkeypatch):
         "direct": "completed",
         "assets": "completed",
         "audio": "completed",
+        "qa": "completed",
         "render": "completed",
     }
     events = [event.event for event in repo.get_events(claimed.id)]

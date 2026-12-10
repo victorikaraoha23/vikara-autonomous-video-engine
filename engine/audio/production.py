@@ -85,6 +85,20 @@ def plan_job_audio(
             entry.update(status="skipped", reason="no narration provider configured")
             segment_entries.append(entry)
             continue
+        reused = _reuse_existing(target)
+        if reused is not None:
+            entry.update(reused=True, **reused)
+            mix_inputs.append(MixInput(file=target, start_seconds=segment.start_seconds))
+            caption_sources.append(
+                CaptionSource(
+                    scene_id=segment.scene_id,
+                    text=segment.text,
+                    start_seconds=segment.start_seconds,
+                    duration_seconds=reused["duration_seconds"],
+                )
+            )
+            segment_entries.append(entry)
+            continue
         file_path, probed = _speak_with_retries(provider, segment.text, target)
         entry.update(
             status="validated",
@@ -186,6 +200,22 @@ def plan_job_audio(
         },
     )
     return manifest
+
+
+def _reuse_existing(target: Path) -> dict | None:
+    """Reuse an already-voiced segment file (retries/revisions never re-bill TTS)."""
+    if not target.exists() or target.stat().st_size == 0:
+        return None
+    try:
+        probed = probe_audio(target)
+    except RuntimeError:
+        return None
+    return {
+        "status": "validated",
+        "file": str(target),
+        "duration_seconds": round(probed["duration_seconds"], 3),
+        "audio_codec": probed["audio_codec"],
+    }
 
 
 def _speak_with_retries(

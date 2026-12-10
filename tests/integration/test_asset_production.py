@@ -118,6 +118,7 @@ def test_worker_spec_job_produces_asset_manifest(tmp_path: Path, monkeypatch):
         "validate": "completed",
         "assets": "completed",
         "audio": "completed",
+        "qa": "completed",
         "render": "completed",
     }
     manifest_path = Path(job_dir("job_assets")) / "assets" / "manifest.json"

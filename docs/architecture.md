@@ -289,7 +289,7 @@ provenance, bounded retry on transient failure, cross-job library reuse, permane
 image-capability failure, regeneration after rejection, and real end-to-end production
 of gradient PNGs and Blender geometry assets inside worker jobs.
 
-## Phase 6 — Audio production (current)
+## Phase 6 — Audio production (complete)
 
 Phase 6 gives jobs a real audio pipeline: narration segmented onto the master
 timeline, a procedural music bed ducked under speech, one mixed track muxed
@@ -353,3 +353,63 @@ allocation, SRT/VTT formatting and word-weighted caption timing, full audio prod
 transient TTS outages, permanent capability errors, per-request include flags, and
 end-to-end worker jobs producing narrated, mixed, muxed MP4s with captions —
 including `has_audio` verification of the final file.
+
+## Phase 7 — Quality assurance and revision (current)
+
+Phase 7 adds two independent QA systems and the bounded revision loop: a video that
+renders successfully still has to *pass*.
+
+```
+render (stage: render)
+  └─ worker (stage: qa)
+       ├─ technical QA (deterministic, always on)
+       │    ├─ integrity, duration, resolution, fps, codec/container
+       │    ├─ audio present when required + peak-level clipping check
+       │    ├─ captions, asset files, scene order vs storyboard
+       │    └─ black/frozen-frame detection (warnings, not failures)
+       ├─ frame sampling → qa/sampled_frames/ (bounded, deterministic)
+       ├─ creative QA (optional, provider-based): one JSON verdict
+       │    └─ fail → findings → Director.plan_revision → bounded re-render loop
+       ├─ qa/technical_report.json + qa/creative_report.json
+       └─ qa_completed | qa_revision_planned | qa_failed events
+```
+
+Key decisions:
+
+- **Technical QA blocks; warnings don't.** Hard failures (wrong duration beyond
+  `VIKARA_QA_DURATION_TOLERANCE_SECONDS`, wrong resolution/fps, missing audio track,
+  undecodable file, missing library assets, scene-order drift) raise a permanent job
+  error — deterministic inputs produce deterministic output, so retrying cannot fix a
+  real defect; the report is persisted for human review. Black-frame and frozen-frame
+  detections are warnings because dark or static typography scenes legitimately
+  trigger them.
+- **Creative QA is advisory, bounded, and provider-backed.** Off by default
+  (`VIKARA_QA_CREATIVE_REVIEW=false`); when enabled it reuses the director provider.
+  The reviewer returns one structured verdict (`passed`, `summary`, `findings` with
+  severity + actionable issue); unparseable verdicts are re-prompted once, then fail
+  the job permanently rather than looping. A failing verdict with concrete findings
+  triggers `Director.plan_revision` — the Phase 4 hook — producing a new validated
+  plan; the loop is bounded by `VIKARA_QA_MAX_CREATIVE_REVISIONS` (default 1). If the
+  budget is exhausted and the reviewer still disapproves, the job *completes* but is
+  flagged `needs_human_review` in the event log and result — a good render is never
+  discarded because a critic is hard to please, and compute is never spent endlessly.
+- **Revision is cheap by construction.** Asset-library dedupe means a revised plan
+  reuses unchanged assets; narration files persist in the job directory and are
+  reused without re-billing the TTS provider; scene checkpoints re-render only the
+  scenes whose input hash changed.
+- **Artifacts first.** `qa/technical_report.json`, `qa/creative_report.json`, and
+  sampled frames land in the job directory regardless of the verdict, and the job
+  result exposes a `qa` summary. `qa_failed`, `qa_revision_planned`, and
+  `qa_completed` events record the full audit trail.
+
+Configuration: `VIKARA_QA_DURATION_TOLERANCE_SECONDS`,
+`VIKARA_QA_MAX_CREATIVE_REVISIONS`, `VIKARA_QA_CREATIVE_REVIEW`,
+`VIKARA_QA_MAX_SAMPLE_FRAMES`. The legacy prototype script job does not run QA.
+
+Verification (Phase 7): 184 tests passing — every technical check against real ffmpeg
+rendered clips (integrity, duration tolerance, resolution, audio expected/missing,
+missing assets, black-frame warnings), creative review against a scripted provider
+(passing/failing verdicts, fenced JSON, inconsistent verdicts, retry exhaustion),
+and end-to-end worker runs: technical QA artifacts + sampled frames, a creative
+failure triggering a validated targeted revision that actually re-renders the new
+storyboard, and revision-budget exhaustion completing with `needs_human_review`.
