@@ -8,11 +8,12 @@ and any other chat-completions API.
 
 from __future__ import annotations
 
+import base64
 import logging
 import random
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Protocol
+from typing import Callable, Protocol, runtime_checkable
 
 import httpx
 
@@ -49,6 +50,15 @@ class TextProvider(Protocol):
     model: str
 
     def complete(self, system: str, prompt: str) -> ProviderResponse: ...
+
+
+@runtime_checkable
+class VisionProvider(Protocol):
+    """Provider that can also review images (rendered frames, contact sheets)."""
+
+    def complete_with_images(
+        self, system: str, prompt: str, images: list[tuple[str, bytes]]
+    ) -> ProviderResponse: ...
 
 
 def _provider_backoff(attempt: int) -> float:
@@ -162,6 +172,29 @@ class OpenAICompatibleProvider(_HttpProvider):
         }
         return self._post("/chat/completions", payload, self._extract_text)
 
+    def complete_with_images(
+        self, system: str, prompt: str, images: list[tuple[str, bytes]]
+    ) -> ProviderResponse:
+        content: list[dict] = [{"type": "text", "text": prompt}]
+        for name, data in images:
+            encoded = base64.b64encode(data).decode("ascii")
+            content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{encoded}", "detail": "low"},
+                }
+            )
+            del name
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": content},
+            ],
+            "max_tokens": self._max_tokens,
+        }
+        return self._post("/chat/completions", payload, self._extract_text)
+
     @staticmethod
     def _extract_text(data: dict) -> str:
         try:
@@ -210,6 +243,28 @@ class AnthropicProvider(_HttpProvider):
             "model": self.model,
             "system": system,
             "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": self._max_tokens,
+        }
+        return self._post("/v1/messages", payload, self._extract_text)
+
+    def complete_with_images(
+        self, system: str, prompt: str, images: list[tuple[str, bytes]]
+    ) -> ProviderResponse:
+        content: list[dict] = []
+        for name, data in images:
+            encoded = base64.b64encode(data).decode("ascii")
+            content.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/jpeg", "data": encoded},
+                }
+            )
+            del name
+        content.append({"type": "text", "text": prompt})
+        payload = {
+            "model": self.model,
+            "system": system,
+            "messages": [{"role": "user", "content": content}],
             "max_tokens": self._max_tokens,
         }
         return self._post("/v1/messages", payload, self._extract_text)

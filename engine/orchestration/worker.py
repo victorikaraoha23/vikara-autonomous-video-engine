@@ -12,7 +12,8 @@ from engine.animation.timeline import build_timeline
 from engine.assets.planner import plan_job_assets
 from engine.audio.production import plan_job_audio
 from engine.config import get_settings
-from engine.qa.creative import run_creative_review, sample_frames
+from engine.qa.contact_sheet import build_contact_sheet
+from engine.qa.creative import CATEGORY_WEIGHTS, compute_scorecard, run_creative_review, sample_frames
 from engine.qa.technical import run_technical_qa
 from engine.database.models import Job
 from engine.database.repositories import (
@@ -381,14 +382,37 @@ class Worker:
 
         review = None
         response = None
+        contact_sheet: Path | None = None
+        if frames:
+            try:
+                contact_sheet = build_contact_sheet(frames, qa_dir / "contact_sheet.jpg")
+            except Exception:
+                logger.exception("Contact sheet generation failed", extra={"extra": {"job_id": job.id}})
+
         provider = build_provider(self.settings) if self.settings.qa_creative_review else None
+        review = None
+        response = None
+        scorecard = None
         if provider is not None:
             review, response = run_creative_review(
-                provider, spec, audio_manifest.get("segments", [])
+                provider, spec, audio_manifest.get("segments", []), frames=frames
             )
+            scorecard = compute_scorecard(review)
         creative_path = qa_dir / "creative_report.json"
         if review is not None:
-            creative_path.write_text(json.dumps(review.model_dump(), indent=2), encoding="utf-8")
+            report = review.model_dump()
+            report["scorecard"] = {
+                "overall": scorecard.overall,
+                "categories": scorecard.categories,
+                "blocking_findings": scorecard.blocking_findings,
+                "accepted": scorecard.accepted,
+                "reasons": scorecard.reasons,
+                "weights": dict(CATEGORY_WEIGHTS),
+                "thresholds": {"overall": 85, "category": 80},
+            }
+            report["contact_sheet"] = str(contact_sheet) if contact_sheet else None
+            report["sampled_frames"] = [str(frame) for frame in frames]
+            creative_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
         findings = [f.issue for f in review.findings] if review is not None else []
         if review is not None and not review.passed and qa_budget > 0 and findings:
