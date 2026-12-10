@@ -6,7 +6,7 @@ deterministic scene code renders, automated QA evaluates, orchestration manages 
 
 See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
 
-## Status: Phase 4 — AI director
+## Status: Phase 5 — Asset production
 
 - **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
   event history. SQLite fallback for local development.
@@ -27,8 +27,16 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture an
   `VideoSpec`. Output passes strict Pydantic validation, gets one repair re-prompt on
   malformed JSON, and is persisted as a checkpoint so retries never re-bill the LLM.
   Provider adapters cover any OpenAI-compatible API plus Anthropic; no vendor SDK needed.
+- **Asset production**: every plan's visual needs are resolved from a reusable asset
+  library before rendering starts. Assets are produced by trusted Blender templates,
+  procedural ffmpeg gradients, or an optional image-generation adapter, then validated
+  (size budget, magic bytes / ffprobe) before entering the library. Deduplication by
+  content-hash of the asset key means retries and later jobs never pay twice, and each
+  job records full provenance (source, license, scenes used, validation status) in an
+  `assets/manifest.json`.
 
-Next phases: asset production (Phase 5), audio production (Phase 6), autonomous QA (Phase 7).
+Next phases: audio production (Phase 6), autonomous QA (Phase 7), n8n integration
+(Phase 8).
 
 ## Requirements
 
@@ -119,7 +127,9 @@ alembic upgrade head        # apply migrations to a fresh database
 ## Limitations
 
 Before production: object storage for artifacts, secured callbacks to n8n, AI-generated
-visual assets (Phase 5), narration audio (Phase 6), and full QA (Phase 7).
+*visual* assets beyond simple imagery (image generation requires configuring an
+OpenAI-compatible images provider; procedural geometry/gradients are always available),
+narration audio (Phase 6), and full QA (Phase 7).
 
 Remotion has its own licensing terms. Verify the current licence and commercial eligibility
 before monetised/commercial use.

@@ -12,6 +12,7 @@ _TMP = tempfile.mkdtemp(prefix="vikara-test-")
 os.environ.setdefault("VIKARA_DATABASE_URL", f"sqlite:///{_TMP}/test.db")
 os.environ.setdefault("VIKARA_RENDERS_DIR", f"{_TMP}/jobs")
 os.environ.setdefault("VIKARA_DATA_DIR", _TMP)
+os.environ.setdefault("VIKARA_ASSETS_DIR", f"{_TMP}/assets")
 os.environ.setdefault("VIKARA_LOG_JSON", "false")
 
 from fastapi.testclient import TestClient  # noqa: E402

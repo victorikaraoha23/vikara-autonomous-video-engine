@@ -24,6 +24,27 @@ class Settings(BaseSettings):
     )
     data_dir: str = Field(default="./data")
     renders_dir: str = Field(default="./data/jobs")
+    assets_dir: str = Field(
+        default="./data/assets",
+        description="Persistent reusable asset library directory.",
+    )
+    assets_max_file_bytes: int = Field(
+        default=52428800,
+        ge=1024,
+        description="Validation budget: reject assets larger than this.",
+    )
+
+    imagegen_provider: str = Field(
+        default="none",
+        description="Image-generation provider: 'none' or 'openai_compatible'.",
+    )
+    imagegen_model: str = Field(default="")
+    imagegen_base_url: str = Field(default="")
+    imagegen_api_key: str | None = Field(
+        default=None,
+        description="API key for the image provider. Never logged or returned.",
+    )
+    imagegen_timeout_seconds: float = Field(default=120.0, ge=1)
 
     api_key: str | None = Field(
         default=None,

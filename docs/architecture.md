@@ -175,7 +175,7 @@ Verification (Phase 3): 71 tests passing — retry policy units, claim atomicity
 and rendering states, stage lifecycle, checkpoint reuse on retry, and real end-to-end worker
 renders (Remotion typography → normalise → concat → manifest).
 
-## Phase 4 — AI director (current)
+## Phase 4 — AI director (complete)
 
 Phase 4 lets a topic or a script become a validated production plan. The AI decides
 *what* to create; the deterministic engine still executes *how*. No model output
@@ -230,3 +230,61 @@ extraction from fenced/prose-wrapped output, schema validation errors, repair fl
 validation errors fed back, permanent-vs-retryable classification, end-to-end directed
 renders (brief → validated spec → real Remotion + Blender MP4), retry reusing the
 persisted spec without a second provider call, and API brief-mode acceptance rules.
+
+## Phase 5 — Asset production (current)
+
+Phase 5 gives the engine a reusable, provenance-tracked asset library. Every visual
+building block a plan needs is resolved from the library or produced on demand, and
+*validated* — nothing unverified reaches the renderer, and a missing asset is detected
+before any render time is spent.
+
+```
+validated VideoSpec
+  └─ worker (stage: assets)
+       └─ plan_job_assets(spec)
+            ├─ collect_requests — scan scenes → geometry/background/image requests
+            ├─ dedupe by input_hash (identical needs across scenes share one asset)
+            ├─ AssetLibrary.resolve — registry lookup → reuse | produce
+            │    ├─ produce: trusted Blender template | ffmpeg gradients | image provider
+            │    └─ validate_asset_file — size budget, magic bytes / ffprobe
+            └─ assets/manifest.json (per-job provenance record)
+```
+
+Key decisions:
+
+- **Three asset strategies.** `geometry` (.blend) is built by a *trusted* Blender script
+  (`blender/scripts/build_asset.py`) parameterised by a Pydantic-validated key — never
+  generated code. `background` (.png) is built procedurally with ffmpeg gradients.
+  `image` (.png) is generated through an OpenAI-compatible images adapter
+  (`VIKARA_IMAGEGEN_PROVIDER`); with `none` (default), image requests fail as permanent
+  capability errors rather than silently degrading.
+- **The registry is the dedupe boundary.** `assets` DB rows are keyed by `input_hash`
+  (sha256 of canonical type+key JSON, order-insensitive), so retried jobs and later jobs
+  reuse the same validated file instead of paying for generation twice. Reuse also
+  unions `scene_ids`, keeping per-asset usage provenance accurate.
+- **Validation gates the library.** Files must exist, fit `VIKARA_ASSETS_MAX_FILE_BYTES`,
+  and match their declared type: `.blend` files by magic bytes, images by ffprobe
+  (still-image codec, dimensions in range). A rejected asset never enters circulation;
+  a library file that disappears is marked rejected and regenerated on demand.
+- **Manifests carry provenance.** Each job writes `assets/manifest.json` with the
+  blueprint shape — `asset_id`, `type`, `source`, `file`, `license`
+  (`original_generated_asset`), `scene_ids`, `status` — and the job result endpoint
+  exposes it. Every asset answers: where did this come from, who licensed it, where is
+  it used, did it pass validation.
+- **Assets resolve before rendering.** The worker plans and validates all assets in the
+  `assets` stage before the `render` stage begins; transient production failures retry
+  with bounded attempts, and permanent gaps (no image provider configured) fail the job
+  immediately with a clear classification.
+
+Configuration: `VIKARA_ASSETS_DIR` (persistent library location),
+`VIKARA_ASSETS_MAX_FILE_BYTES`, `VIKARA_IMAGEGEN_PROVIDER` / `_MODEL` / `_BASE_URL` /
+`_API_KEY` / `_TIMEOUT_SECONDS`. The image API key is never logged or returned.
+
+Verification (Phase 5): 140 tests passing — registry CRUD and hash-lookup semantics,
+input-hash stability and order-insensitivity, validation (missing/empty/oversized files,
+blend magic bytes, unreadable/corrupt/valid images, unknown types), image adapter
+behaviour against mocked HTTP (auth header, b64_json decode, 429 retry, 403 permanent,
+timeout exhaustion, config errors), planner collection/deduplication, manifest
+provenance, bounded retry on transient failure, cross-job library reuse, permanent
+image-capability failure, regeneration after rejection, and real end-to-end production
+of gradient PNGs and Blender geometry assets inside worker jobs.

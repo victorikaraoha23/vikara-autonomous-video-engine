@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, update
 
 from engine.config import get_settings
-from engine.database.models import Job, JobEvent, JobScene, JobStage, utcnow
+from engine.database.models import Asset, Job, JobEvent, JobScene, JobStage, utcnow
 from engine.database.session import session_scope
 
 
@@ -303,3 +303,62 @@ class JobSceneRepository:
                 )
             ).first()
             return record
+
+
+class AssetRepository:
+    def create(self, asset: Asset) -> Asset:
+        with session_scope() as session:
+            session.add(asset)
+            session.flush()
+            session.refresh(asset)
+            return asset
+
+    def get(self, asset_id: str) -> Asset | None:
+        with session_scope() as session:
+            return session.scalars(
+                select(Asset).where(Asset.asset_id == asset_id)
+            ).first()
+
+    def get_by_input_hash(self, input_hash: str) -> Asset | None:
+        """Newest validated asset for an input hash, else the newest record."""
+        with session_scope() as session:
+            validated = session.scalars(
+                select(Asset)
+                .where(Asset.input_hash == input_hash, Asset.status == "validated")
+                .order_by(Asset.id.desc())
+                .limit(1)
+            ).first()
+            if validated is not None:
+                return validated
+            return session.scalars(
+                select(Asset)
+                .where(Asset.input_hash == input_hash)
+                .order_by(Asset.id.desc())
+                .limit(1)
+            ).first()
+
+    def update(self, asset_id: str, **values) -> Asset | None:
+        values["updated_at"] = utcnow()
+        with session_scope() as session:
+            asset = session.scalars(
+                select(Asset).where(Asset.asset_id == asset_id)
+            ).first()
+            if asset is None:
+                return None
+            for key, value in values.items():
+                setattr(asset, key, value)
+            session.add(asset)
+            session.flush()
+            session.refresh(asset)
+            return asset
+
+    def list(self, limit: int = 100, offset: int = 0) -> list[Asset]:
+        with session_scope() as session:
+            return list(
+                session.scalars(
+                    select(Asset)
+                    .order_by(Asset.created_at.desc())
+                    .limit(limit)
+                    .offset(offset)
+                )
+            )
