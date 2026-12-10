@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import re
 import subprocess
 from pathlib import Path
 
@@ -12,13 +11,6 @@ from engine.animation.timeline import TimelineEntry
 from engine.config import get_settings
 
 logger = logging.getLogger(__name__)
-
-
-def split_script(script: str, max_scenes: int = 12) -> list[str]:
-    """Temporary deterministic planner; AI scene planning arrives in Phase 4."""
-    chunks = re.split(r"(?<=[.!?])\s+", script.strip())
-    chunks = [chunk.strip() for chunk in chunks if chunk.strip()]
-    return chunks[:max_scenes] or [script.strip()]
 
 
 def remotion_project_dir() -> Path:
@@ -41,7 +33,7 @@ def remotion_version() -> str:
     try:
         package_json = remotion_project_dir() / "package.json"
         return json.loads(package_json.read_text(encoding="utf-8")).get("version", "unknown")
-    except Exception:
+    except (OSError, json.JSONDecodeError, TypeError):
         return "unknown"
 
 
@@ -49,7 +41,7 @@ def _run_remotion(command: list[str]) -> None:
     from engine.rendering.blender_renderer import _render_env
 
     result = subprocess.run(
-        command, cwd=remotion_project_dir(), capture_output=True, text=True,
+        command, check=False, cwd=remotion_project_dir(), capture_output=True, text=True,
         timeout=get_settings().render_timeout_seconds, env=_render_env(),
     )
     if result.returncode != 0:
@@ -88,34 +80,4 @@ def render_typography_scene(
     )
     if not output_path.exists():
         raise RuntimeError(f"Remotion produced no output for {scene.scene_id}")
-    return output_path
-
-
-def render_script_video(job_id: str, output_path: Path | None = None) -> Path:
-    """Render a legacy script-mode job with Remotion. No DB transitions happen here."""
-    from engine.database.repositories import JobRepository
-
-    job = JobRepository().get(job_id)
-    if job is None:
-        raise RuntimeError(f"Unknown job {job_id}")
-    directory = job_dir(job_id)
-    directory.mkdir(parents=True, exist_ok=True)
-    props_path = directory / "input-props.json"
-    output_path = output_path or directory / "video.mp4"
-    props_path.write_text(
-        json.dumps({"title": job.title, "scenes": job.scenes}), encoding="utf-8"
-    )
-    logger.info(
-        "Rendering script job",
-        extra={"job_id": job_id, "extra": {"scenes": len(job.scenes)}},
-    )
-    _run_remotion(
-        [
-            "npx", "remotion", "render", "src/index.ts", "ScriptVideo",
-            str(output_path), "--props", str(props_path),
-            "--codec", "h264", "--log", "error",
-        ]
-    )
-    if not output_path.exists():
-        raise RuntimeError(f"Remotion produced no output for {job_id}")
     return output_path
