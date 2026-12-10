@@ -1,0 +1,228 @@
+from __future__ import annotations
+
+import logging
+import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from engine.animation.scene_spec import VideoSpec
+from engine.config import get_settings
+from engine.database.models import Job
+from engine.database.repositories import (
+    JobRepository,
+    JobSceneRepository,
+    JobStageRepository,
+)
+from engine.orchestration import queue
+from engine.orchestration.retry import (
+    PermanentJobError,
+    next_attempt_at,
+    should_retry,
+)
+from engine.rendering.checkpoints import JobCancelled
+from engine.rendering.pipeline import render_video_spec
+from engine.rendering.remotion_renderer import job_dir, render_script_video
+
+logger = logging.getLogger(__name__)
+
+
+class DbCheckpoint:
+    """Database-backed scene checkpoints for one running job."""
+
+    def __init__(self, job_id: str, worker: Worker) -> None:
+        self.job_id = job_id
+        self.worker = worker
+
+    def should_cancel(self) -> bool:
+        job = self.worker.jobs.get(self.job_id)
+        return bool(job and job.cancel_requested)
+
+    def completed_scene(self, scene_id: str, input_hash: str):
+        record = self.worker.scenes.get_completed(self.job_id, scene_id, input_hash)
+        return Path(record.output_file) if record and record.output_file else None
+
+    def record_scene(self, scene_id: str, input_hash: str, renderer: str, output_file: str) -> None:
+        self.worker.scenes.record_completed(self.job_id, scene_id, input_hash, renderer, output_file)
+
+    def record_scene_failure(self, scene_id: str, error: str) -> None:
+        self.worker.scenes.record_failure(self.job_id, scene_id, error)
+
+
+class Worker:
+    """Database-backed production worker.
+
+    The database is the source of truth: the worker claims queued jobs,
+    heartbeats while rendering, reuses scene checkpoints on retry, and
+    recovers stale jobs from expired heartbeats. Redis (if reachable) is
+    only a wakeup channel to reduce poll latency.
+    """
+
+    def __init__(self, worker_id: str | None = None) -> None:
+        self.settings = get_settings()
+        self.worker_id = worker_id or f"worker-{uuid.uuid4().hex[:8]}"
+        self.jobs = JobRepository()
+        self.stages = JobStageRepository()
+        self.scenes = JobSceneRepository()
+        self._stop = threading.Event()
+        self._inflight = 0
+        self._lock = threading.Lock()
+        self._pool: ThreadPoolExecutor | None = None
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def run(self) -> None:
+        logger.info(
+            "Worker started",
+            extra={
+                "extra": {
+                    "worker": self.worker_id,
+                    "max_concurrent": self.settings.worker_max_concurrent,
+                }
+            },
+        )
+        self._pool = ThreadPoolExecutor(max_workers=self.settings.worker_max_concurrent)
+        try:
+            while not self._stop.is_set():
+                self.recover_stale_jobs()
+                if self._try_claim_and_submit():
+                    continue
+                self._stop.wait(self.settings.worker_poll_interval_seconds)
+        finally:
+            self._pool.shutdown(wait=True)
+            logger.info("Worker stopped", extra={"extra": {"worker": self.worker_id}})
+
+    def recover_stale_jobs(self) -> list[str]:
+        requeued = self.jobs.requeue_stale_jobs()
+        for job_id in requeued:
+            logger.warning(
+                "Recovered stale job", extra={"job_id": job_id, "event": "stale_recovery"}
+            )
+        return requeued
+
+    def _try_claim_and_submit(self) -> bool:
+        with self._lock:
+            if self._inflight >= self.settings.worker_max_concurrent:
+                return False
+            job = self.jobs.claim_next_queued(self.worker_id)
+            if job is None:
+                return False
+            self._inflight += 1
+        assert self._pool is not None
+        self._pool.submit(self._run_with_slot, job.id)
+        return True
+
+    def _run_with_slot(self, job_id: str) -> None:
+        try:
+            self.process_job(job_id)
+        except Exception:
+            logger.exception("Job execution crashed", extra={"job_id": job_id})
+        finally:
+            with self._lock:
+                self._inflight -= 1
+
+    def process_job(self, job_id: str) -> None:
+        """Execute one claimed job with checkpoints, heartbeats, and bounded retries."""
+        job = self.jobs.get(job_id)
+        if job is None:
+            return
+        logger.info("Processing job", extra={"job_id": job_id, "event": "job_started"})
+        hb_stop = threading.Event()
+        heartbeat = threading.Thread(
+            target=self._heartbeat_loop, args=(job_id, hb_stop), daemon=True
+        )
+        heartbeat.start()
+        try:
+            if job.spec:
+                self._execute_spec_job(job)
+            else:
+                self._execute_script_job(job)
+        except JobCancelled as exc:
+            self._finish_cancelled(job_id, str(exc))
+        except Exception as exc:
+            self._handle_failure(job, exc)
+        finally:
+            hb_stop.set()
+            heartbeat.join(timeout=1)
+
+    def _heartbeat_loop(self, job_id: str, hb_stop: threading.Event) -> None:
+        while not hb_stop.is_set() and not self._stop.is_set():
+            self.jobs.heartbeat(job_id, self.worker_id)
+            hb_stop.wait(self.settings.worker_heartbeat_interval_seconds)
+
+    def _execute_spec_job(self, job: Job) -> None:
+        self.stages.upsert_started(job.id, "validate")
+        try:
+            spec = VideoSpec.model_validate(job.spec)
+        except Exception as exc:
+            raise PermanentJobError(f"Invalid video spec: {exc}") from exc
+        self.stages.mark_completed(job.id, "validate")
+
+        self.stages.upsert_started(job.id, "render")
+        result = render_video_spec(
+            spec, job_dir(job.id), checkpoint=DbCheckpoint(job.id, self)
+        )
+        self.stages.mark_completed(job.id, "render", output_file=result["output_file"])
+
+        self.jobs.transition(
+            job.id, "completed", stage="packaging",
+            output_file=result["output_file"],
+            output_checksum=result["output_checksum"],
+            renderer_version=result["renderer_version"],
+            error=None,
+        )
+        logger.info("Job rendered", extra={"job_id": job.id, "event": "render_completed"})
+
+    def _execute_script_job(self, job: Job) -> None:
+        self.stages.upsert_started(job.id, "render")
+        output_path = job_dir(job.id) / "video.mp4"
+        render_script_video(job.id, output_path)
+        self.stages.mark_completed(job.id, "render", output_file=str(output_path))
+        self.jobs.transition(
+            job.id, "completed", stage="packaging",
+            output_file=str(output_path),
+            error=None,
+        )
+        logger.info("Job rendered", extra={"job_id": job.id, "event": "render_completed"})
+
+    def _finish_cancelled(self, job_id: str, detail: str) -> None:
+        self.jobs.transition(job_id, "cancelled", stage="render", error=detail)
+        self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
+        logger.info("Job cancelled", extra={"job_id": job_id, "event": "job_cancelled"})
+
+    def _handle_failure(self, job: Job, exc: Exception) -> None:
+        job_id = job.id
+        retry = should_retry(job.attempts, job.max_attempts, exc)
+        if retry:
+            self.stages.mark_failed(job_id, "render", str(exc), retrying=True)
+            self.jobs.transition(
+                job_id, "queued", stage="render", error=str(exc),
+                claimed_by=None, heartbeat_at=None,
+                next_attempt_at=next_attempt_at(job.attempts),
+            )
+            logger.warning(
+                "Job failed; scheduled retry",
+                extra={
+                    "job_id": job_id,
+                    "event": "job_retry",
+                    "extra": {"attempts": job.attempts, "error": str(exc)[:200]},
+                },
+            )
+        else:
+            self.stages.mark_failed(job_id, "render", str(exc), retrying=False)
+            self.jobs.transition(job_id, "failed", stage="render", error=str(exc))
+            self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
+            logger.error(
+                "Job failed permanently",
+                extra={
+                    "job_id": job_id,
+                    "event": "job_failed",
+                    "extra": {"error": str(exc)[:200]},
+                },
+            )
+
+
+def run_job_now(job_id: str) -> None:
+    """Synchronously claim and execute one job (inline/dev mode)."""
+    Worker().process_job(job_id)

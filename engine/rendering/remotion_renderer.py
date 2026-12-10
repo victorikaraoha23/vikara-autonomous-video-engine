@@ -10,8 +10,6 @@ from pathlib import Path
 from engine.animation.scene_spec import TypographyScene
 from engine.animation.timeline import TimelineEntry
 from engine.config import get_settings
-from engine.database.repositories import JobRepository
-from engine.orchestration.state_machine import validate_transition
 
 logger = logging.getLogger(__name__)
 
@@ -93,48 +91,31 @@ def render_typography_scene(
     return output_path
 
 
-def render_job(job_id: str) -> None:
-    """Legacy script-mode render path (Phase 1 behaviour)."""
-    repo = JobRepository()
-    job = repo.get(job_id)
+def render_script_video(job_id: str, output_path: Path | None = None) -> Path:
+    """Render a legacy script-mode job with Remotion. No DB transitions happen here."""
+    from engine.database.repositories import JobRepository
+
+    job = JobRepository().get(job_id)
     if job is None:
-        logger.error("Render requested for unknown job", extra={"job_id": job_id})
-        return
-    if job.status not in ("queued", "failed"):
-        logger.info(
-            "Skipping render for job in non-queued state",
-            extra={"job_id": job_id, "event": "render_skipped", "extra": {"status": job.status}},
-        )
-        return
-
-    validate_transition(job.status, "rendering")
-    repo.transition(job_id, "rendering", stage="render", attempts=job.attempts + 1)
-
+        raise RuntimeError(f"Unknown job {job_id}")
     directory = job_dir(job_id)
     directory.mkdir(parents=True, exist_ok=True)
     props_path = directory / "input-props.json"
-    output_path = directory / "video.mp4"
+    output_path = output_path or directory / "video.mp4"
     props_path.write_text(
         json.dumps({"title": job.title, "scenes": job.scenes}), encoding="utf-8"
     )
-
-    try:
-        _run_remotion(
-            [
-                "npx", "remotion", "render", "src/index.ts", "ScriptVideo",
-                str(output_path), "--props", str(props_path),
-                "--codec", "h264", "--log", "error",
-            ]
-        )
-        validate_transition("rendering", "completed")
-        repo.transition(
-            job_id, "completed", stage="packaging",
-            output_file=str(output_path), output_checksum=_sha256(output_path),
-            renderer_version=f"remotion-{remotion_version()}",
-            error=None,
-        )
-        logger.info("Job rendered", extra={"job_id": job_id, "event": "render_completed"})
-    except Exception as exc:
-        validate_transition("rendering", "failed")
-        repo.transition(job_id, "failed", stage="render", error=str(exc))
-        logger.error("Render failed", extra={"job_id": job_id, "event": "render_failed"})
+    logger.info(
+        "Rendering script job",
+        extra={"job_id": job_id, "extra": {"scenes": len(job.scenes)}},
+    )
+    _run_remotion(
+        [
+            "npx", "remotion", "render", "src/index.ts", "ScriptVideo",
+            str(output_path), "--props", str(props_path),
+            "--codec", "h264", "--log", "error",
+        ]
+    )
+    if not output_path.exists():
+        raise RuntimeError(f"Remotion produced no output for {job_id}")
+    return output_path

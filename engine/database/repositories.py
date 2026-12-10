@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from engine.database.models import Job, JobEvent, utcnow
+from engine.config import get_settings
+from engine.database.models import Job, JobEvent, JobScene, JobStage, utcnow
 from engine.database.session import session_scope
 
 
@@ -83,3 +84,222 @@ class JobRepository:
                     .limit(limit)
                 )
             )
+
+    def request_cancel(self, job_id: str) -> bool:
+        with session_scope() as session:
+            job = session.get(Job, job_id)
+            if job is None or is_terminal_status(job.status):
+                return False
+            job.cancel_requested = True
+            if job.status == "queued":
+                job.status = "cancelled"
+                job.completed_at = utcnow()
+            session.add(job)
+            session.add(JobEvent(job_id=job_id, event="cancel_requested", status=job.status))
+            return True
+
+    def heartbeat(self, job_id: str, worker_id: str) -> None:
+        with session_scope() as session:
+            session.execute(
+                update(Job)
+                .where(Job.id == job_id, Job.claimed_by == worker_id)
+                .values(heartbeat_at=utcnow())
+            )
+
+    def claim_next_queued(self, worker_id: str) -> Job | None:
+        """Atomically claim the oldest runnable queued job, or None."""
+        now = utcnow()
+        with session_scope() as session:
+            job = session.scalars(
+                select(Job)
+                .where(
+                    Job.status == "queued",
+                    Job.claimed_by.is_(None),
+                    (Job.next_attempt_at.is_(None)) | (Job.next_attempt_at <= now),
+                )
+                .order_by(Job.created_at.asc())
+                .limit(1)
+            ).first()
+            if job is None:
+                return None
+            job.status = "rendering"
+            job.claimed_by = worker_id
+            job.heartbeat_at = now
+            job.started_at = job.started_at or now
+            job.attempts += 1
+            session.add(job)
+            session.add(JobEvent(job_id=job.id, event="job_claimed", status="rendering", detail={"worker": worker_id}))
+            session.flush()
+            return job
+
+    def requeue_stale_jobs(self, heartbeat_ttl_seconds: int | None = None) -> list[str]:
+        """Reclaim jobs whose worker died mid-render (expired heartbeat)."""
+        ttl = heartbeat_ttl_seconds or get_settings().worker_heartbeat_ttl_seconds
+        cutoff = utcnow() - timedelta(seconds=ttl)
+        with session_scope() as session:
+            stale = list(
+                session.scalars(
+                    select(Job).where(
+                        Job.status == "rendering",
+                        Job.heartbeat_at.is_not(None),
+                        Job.heartbeat_at < cutoff,
+                    )
+                )
+            )
+            requeued: list[str] = []
+            for job in stale:
+                if job.attempts >= job.max_attempts:
+                    job.status = "failed"
+                    job.error = f"Worker heartbeat expired after {job.attempts} attempts"
+                    job.completed_at = utcnow()
+                else:
+                    job.status = "queued"
+                    job.claimed_by = None
+                    job.heartbeat_at = None
+                    job.next_attempt_at = utcnow()
+                session.add(job)
+                session.add(
+                    JobEvent(
+                        job_id=job.id,
+                        event="stale_job_recovered",
+                        status=job.status,
+                        detail={"attempts": job.attempts},
+                    )
+                )
+                requeued.append(job.id)
+            return requeued
+
+    def requeue_cancelled(self, job_id: str) -> Job | None:
+        with session_scope() as session:
+            job = session.get(Job, job_id)
+            if job is None or job.status != "cancelled":
+                return None
+            job.status = "queued"
+            job.cancel_requested = False
+            job.claimed_by = None
+            job.heartbeat_at = None
+            job.completed_at = None
+            session.add(job)
+            session.add(JobEvent(job_id=job_id, event="job_requeued", status="queued"))
+            session.flush()
+            return job
+
+
+TERMINAL_STATUSES_DB = frozenset({"completed", "failed", "cancelled"})
+
+
+def is_terminal_status(status: str) -> bool:
+    return status in TERMINAL_STATUSES_DB
+
+
+class JobStageRepository:
+    def upsert_started(self, job_id: str, stage: str, input_hash: str | None = None) -> JobStage:
+        with session_scope() as session:
+            existing = session.scalars(
+                select(JobStage).where(
+                    JobStage.job_id == job_id, JobStage.stage == stage
+                )
+            ).first()
+            if existing is None:
+                record = JobStage(
+                    job_id=job_id, stage=stage, status="running",
+                    attempts=1, input_hash=input_hash, started_at=utcnow(),
+                )
+            else:
+                record = existing
+                record.status = "running"
+                record.attempts += 1
+                record.input_hash = input_hash
+                record.error = None
+                record.started_at = utcnow()
+                record.completed_at = None
+            session.add(record)
+            session.flush()
+            session.refresh(record)
+            return record
+
+    def mark_completed(self, job_id: str, stage: str, output_file: str | None = None) -> None:
+        with session_scope() as session:
+            record = session.scalars(
+                select(JobStage).where(JobStage.job_id == job_id, JobStage.stage == stage)
+            ).first()
+            if record is not None:
+                record.status = "completed"
+                record.output_file = output_file
+                record.completed_at = utcnow()
+                session.add(record)
+
+    def mark_failed(self, job_id: str, stage: str, error: str, retrying: bool) -> None:
+        with session_scope() as session:
+            record = session.scalars(
+                select(JobStage).where(JobStage.job_id == job_id, JobStage.stage == stage)
+            ).first()
+            if record is not None:
+                record.status = "retrying" if retrying else "failed"
+                record.error = error
+                record.updated_at = utcnow()
+                session.add(record)
+
+    def get_stages(self, job_id: str) -> list[JobStage]:
+        with session_scope() as session:
+            return list(
+                session.scalars(
+                    select(JobStage)
+                    .where(JobStage.job_id == job_id)
+                    .order_by(JobStage.id.asc())
+                )
+            )
+
+
+class JobSceneRepository:
+    def record_completed(self, job_id: str, scene_id: str, input_hash: str, renderer: str, output_file: str) -> None:
+        with session_scope() as session:
+            existing = session.scalars(
+                select(JobScene).where(
+                    JobScene.job_id == job_id, JobScene.scene_id == scene_id
+                )
+            ).first()
+            if existing is None:
+                session.add(
+                    JobScene(
+                        job_id=job_id, scene_id=scene_id, status="completed",
+                        attempts=1, input_hash=input_hash, renderer=renderer,
+                        output_file=output_file,
+                    )
+                )
+            else:
+                existing.status = "completed"
+                existing.attempts += 1
+                existing.input_hash = input_hash
+                existing.renderer = renderer
+                existing.output_file = output_file
+                existing.error = None
+                session.add(existing)
+
+    def record_failure(self, job_id: str, scene_id: str, error: str) -> None:
+        with session_scope() as session:
+            existing = session.scalars(
+                select(JobScene).where(
+                    JobScene.job_id == job_id, JobScene.scene_id == scene_id
+                )
+            ).first()
+            if existing is None:
+                session.add(
+                    JobScene(job_id=job_id, scene_id=scene_id, status="failed", error=error)
+                )
+            else:
+                existing.status = "failed"
+                existing.error = error
+                session.add(existing)
+
+    def get_completed(self, job_id: str, scene_id: str, input_hash: str) -> JobScene | None:
+        with session_scope() as session:
+            record = session.scalars(
+                select(JobScene).where(
+                    JobScene.job_id == job_id,
+                    JobScene.scene_id == scene_id,
+                    JobScene.status == "completed",
+                    JobScene.input_hash == input_hash,
+                )
+            ).first()
+            return record

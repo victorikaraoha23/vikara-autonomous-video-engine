@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "vibe/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: remotion/package-lock.json
+      - name: Install system rendering dependency
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install Python dependencies
+        run: python -m pip install -r api/requirements.txt
+      - name: Install Remotion dependencies
+        working-directory: remotion
+        run: npm ci
+      - name: Run Python tests
+        run: python -m pytest -ra
+      - name: Type-check Remotion
+        working-directory: remotion
+        run: npx tsc --noEmit
+      - name: Validate Remotion compositions
+        working-directory: remotion
+        run: npx remotion compositions src/index.ts

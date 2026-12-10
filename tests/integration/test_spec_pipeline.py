@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
@@ -21,12 +20,16 @@ def _ffmpeg_available() -> bool:
 
 
 REMOTION_INSTALLED = (remotion_project_dir() / "node_modules" / ".bin" / "remotion").exists()
-BLENDER_READY = blender_available() is not None
+BLENDER_READY = blender_available()
 FFMPEG_READY = _ffmpeg_available()
 
-needs_renderers = pytest.mark.skipif(
+needs_mixed_renderers = pytest.mark.skipif(
     not (REMOTION_INSTALLED and BLENDER_READY and FFMPEG_READY),
-    reason="Remotion node_modules, Blender binary, or ffmpeg not available",
+    reason="Mixed 2D/3D render requires Remotion, Blender, and ffmpeg",
+)
+needs_2d_renderers = pytest.mark.skipif(
+    not (REMOTION_INSTALLED and FFMPEG_READY),
+    reason="Typography render requires Remotion and ffmpeg",
 )
 
 
@@ -75,7 +78,7 @@ def _mixed_spec(width: int = 320, height: int = 568) -> VideoSpec:
     )
 
 
-@needs_renderers
+@needs_mixed_renderers
 def test_mixed_2d_3d_pipeline_produces_valid_media(tmp_path: Path):
     result = render_video_spec(_mixed_spec(), tmp_path)
 
@@ -102,7 +105,7 @@ def test_mixed_2d_3d_pipeline_produces_valid_media(tmp_path: Path):
     assert manifest.exists()
 
 
-@needs_renderers
+@needs_2d_renderers
 def test_typography_only_pipeline(tmp_path: Path):
     spec = VideoSpec.model_validate(
         {

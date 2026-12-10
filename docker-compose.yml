@@ -5,6 +5,8 @@ services:
       dockerfile: infrastructure/docker/Dockerfile.api
     restart: unless-stopped
     env_file: .env
+    environment:
+      VIKARA_INLINE_WORKER: "false"
     depends_on:
       postgres:
         condition: service_healthy
