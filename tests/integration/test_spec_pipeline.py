@@ -63,7 +63,7 @@ def _mixed_spec(width: int = 320, height: int = 568) -> VideoSpec:
                         }
                     ],
                     "camera": {"movement": "dolly_in", "start_distance": 8.0, "end_distance": 6.0},
-                    "render": {"engine": "CYCLES", "samples": 8},
+                    "render": {"engine": "BLENDER_WORKBENCH", "samples": 1},
                 },
                 {
                     "type": "remotion_typography",
@@ -125,4 +125,42 @@ def test_typography_only_pipeline(tmp_path: Path):
     )
     result = render_video_spec(spec, tmp_path)
     assert 0.7 <= result["probed"]["duration_seconds"] <= 1.3
+    assert result["probed"]["video_codec"] == "h264"
+
+
+
+@pytest.mark.parametrize(
+    "template",
+    ["thought_loop", "neural_network", "maze", "time_perception"],
+)
+@needs_mixed_renderers
+def test_psychological_blender_templates_render(template: str, tmp_path: Path):
+    spec = VideoSpec.model_validate(
+        {
+            "title": f"Blender template: {template}",
+            "width": 320,
+            "height": 568,
+            "fps": 24,
+            "scenes": [
+                {
+                    "type": "blender_3d",
+                    "scene_id": "scene_001",
+                    "duration_seconds": 0.25,
+                    "template": template,
+                    "visual_goal": f"Render the {template} psychological metaphor.",
+                    "objects": [
+                        {
+                            "asset_id": "hero",
+                            "geometry": "icosphere",
+                            "color_role": "accent_primary",
+                        }
+                    ],
+                    "render": {"engine": "BLENDER_WORKBENCH", "samples": 1},
+                }
+            ],
+        }
+    )
+    result = render_video_spec(spec, tmp_path)
+    output = Path(result["output_file"])
+    assert output.exists() and output.stat().st_size > 0
     assert result["probed"]["video_codec"] == "h264"
