@@ -24,7 +24,6 @@ from engine.database.repositories import (
 from engine.delivery.webhooks import schedule_callback
 from engine.director.director import Director, DirectorOptions
 from engine.director.providers import build_provider
-from engine.orchestration import queue
 from engine.orchestration.retry import (
     PermanentJobError,
     next_attempt_at,
@@ -32,7 +31,7 @@ from engine.orchestration.retry import (
 )
 from engine.rendering.checkpoints import JobCancelled
 from engine.rendering.pipeline import render_video_spec
-from engine.rendering.remotion_renderer import job_dir, render_script_video
+from engine.rendering.remotion_renderer import job_dir
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +61,9 @@ class DbCheckpoint:
 class Worker:
     """Database-backed production worker.
 
-    The database is the source of truth: the worker claims queued jobs,
+    PostgreSQL is the source of truth. The worker claims jobs atomically,
     heartbeats while rendering, reuses scene checkpoints on retry, and
-    recovers stale jobs from expired heartbeats. Redis (if reachable) is
-    only a wakeup channel to reduce poll latency.
+    recovers stale jobs from expired heartbeats.
     """
 
     def __init__(self, worker_id: str | None = None) -> None:
@@ -101,12 +99,18 @@ class Worker:
         self._dispatcher_thread.start()
         try:
             while not self._stop.is_set():
-                self.recover_stale_jobs()
-                if self._try_claim_and_submit():
-                    continue
+                try:
+                    self.recover_stale_jobs()
+                    if self._try_claim_and_submit():
+                        continue
+                except Exception:
+                    logger.exception("Worker poll failed; will retry")
                 self._stop.wait(self.settings.worker_poll_interval_seconds)
         finally:
+            self._stop.set()
             self._pool.shutdown(wait=True)
+            if self._dispatcher_thread is not None:
+                self._dispatcher_thread.join(timeout=5)
             logger.info("Worker stopped", extra={"extra": {"worker": self.worker_id}})
 
     def _run_dispatcher(self) -> None:
@@ -118,6 +122,10 @@ class Worker:
             timeout_seconds=self.settings.webhook_timeout_seconds,
             max_attempts=self.settings.webhook_max_attempts,
             poll_interval_seconds=self.settings.webhook_poll_interval_seconds,
+            allow_private_networks=self.settings.webhook_allow_private_networks,
+            allowed_hosts=set(self.settings.webhook_allowed_hosts),
+            public_base_url=self.settings.public_base_url,
+            signed_url_ttl_seconds=self.settings.signed_url_ttl_seconds,
         )
         while not self._stop.is_set():
             try:
@@ -127,12 +135,16 @@ class Worker:
             self._stop.wait(self.settings.webhook_poll_interval_seconds)
 
     def recover_stale_jobs(self) -> list[str]:
-        requeued = self.jobs.requeue_stale_jobs()
-        for job_id in requeued:
+        recovered = self.jobs.requeue_stale_jobs()
+        for job_id in recovered:
+            job = self.jobs.get(job_id)
+            if job is not None and job.status in {"failed", "cancelled"}:
+                self._schedule_callback(job, job.status, error=job.error)
             logger.warning(
-                "Recovered stale job", extra={"job_id": job_id, "event": "stale_recovery"}
+                "Recovered stale job",
+                extra={"job_id": job_id, "event": "stale_recovery", "status": job.status if job else None},
             )
-        return requeued
+        return recovered
 
     def _try_claim_and_submit(self) -> bool:
         with self._lock:
@@ -167,25 +179,39 @@ class Worker:
         )
         heartbeat.start()
         try:
+            if job.cancel_requested:
+                raise JobCancelled("Cancellation requested before execution")
             request = job.request or {}
             if job.spec:
                 self._execute_spec_job(job)
-            elif request.get("brief") or request.get("use_director"):
+            elif request.get("brief") or request.get("script"):
                 self._execute_directed_job(job)
             else:
-                self._execute_script_job(job)
+                raise PermanentJobError("Job has neither a validated spec nor a brief/script input")
         except JobCancelled as exc:
             self._finish_cancelled(job_id, str(exc))
         except Exception as exc:
-            self._handle_failure(job, exc)
+            current = self.jobs.get(job_id)
+            if current is not None and current.cancel_requested:
+                self._finish_cancelled(job_id, "Cancellation requested")
+            else:
+                self._handle_failure(job, exc)
         finally:
             hb_stop.set()
             heartbeat.join(timeout=1)
 
     def _heartbeat_loop(self, job_id: str, hb_stop: threading.Event) -> None:
         while not hb_stop.is_set() and not self._stop.is_set():
-            self.jobs.heartbeat(job_id, self.worker_id)
+            try:
+                self.jobs.heartbeat(job_id, self.worker_id)
+            except Exception:
+                logger.exception("Job heartbeat failed", extra={"job_id": job_id})
             hb_stop.wait(self.settings.worker_heartbeat_interval_seconds)
+
+    def _check_cancel(self, job_id: str) -> None:
+        job = self.jobs.get(job_id)
+        if job is not None and job.cancel_requested:
+            raise JobCancelled("Cancellation requested")
 
     def _execute_spec_job(self, job: Job) -> None:
         self.stages.upsert_started(job.id, "validate")
@@ -193,59 +219,60 @@ class Worker:
             spec = VideoSpec.model_validate(job.spec)
         except Exception as exc:
             raise PermanentJobError(f"Invalid video spec: {exc}") from exc
+        self._check_cancel(job.id)
         self.stages.mark_completed(job.id, "validate")
-        self._render_and_complete(job, spec)
+        updated_job = self.jobs.update(job.id, scenes=[scene.scene_id for scene in spec.scenes])
+        self._render_and_complete(updated_job or job, spec)
 
     def _execute_directed_job(self, job: Job) -> None:
+        """Turn every brief or script into the canonical VideoSpec pipeline."""
         self.stages.upsert_started(job.id, "direct")
-        if job.spec:
-            self.stages.mark_completed(job.id, "direct")
-            spec = VideoSpec.model_validate(job.spec)
+        provider = build_provider(self.settings)
+        if provider is None:
+            raise PermanentJobError(
+                "No AI provider configured for brief/script jobs; set "
+                "VIKARA_DIRECTOR_PROVIDER (or submit a 'spec' directly)"
+            )
+        director = Director(provider, repair_attempts=self.settings.director_repair_attempts)
+        request = job.request or {}
+        options = DirectorOptions(
+            width=request.get("width", 1080),
+            height=request.get("height", 1920),
+            fps=request.get("fps", 30),
+            target_seconds=request.get("target_seconds", 30.0),
+        )
+        brief = request.get("brief")
+        if brief:
+            plan, response = director.plan_from_brief(brief, options)
         else:
-            provider = build_provider(self.settings)
-            if provider is None:
-                raise PermanentJobError(
-                    "No AI provider configured for brief jobs; set "
-                    "VIKARA_DIRECTOR_PROVIDER (or submit a 'spec' directly)"
-                )
-            director = Director(
-                provider, repair_attempts=self.settings.director_repair_attempts
-            )
-            request = job.request or {}
-            options = DirectorOptions(
-                width=request.get("width", 1920),
-                height=request.get("height", 1080),
-                fps=request.get("fps", 30),
-            )
-            brief = request.get("brief")
-            if brief:
-                plan, response = director.plan_from_brief(brief, options)
-            else:
-                plan, response = director.plan_from_script(request["script"], options)
-            self.jobs.update(
-                job.id,
-                spec=plan.spec.model_dump(),
-                narration_script=plan.narration_script,
-                title=plan.title[:200],
-                scenes=[scene.scene_id for scene in plan.spec.scenes],
-            )
-            self.jobs.add_event(
-                job.id,
-                "storyboard_validated",
-                stage="direct",
-                detail={
-                    "provider": response.provider,
-                    "model": response.model,
-                    "scene_count": len(plan.spec.scenes),
-                    "usage": response.usage,
-                },
-            )
-            self.stages.mark_completed(job.id, "direct")
-            spec = plan.spec
-        self._render_and_complete(job, spec)
+            plan, response = director.plan_from_script(request["script"], options)
+        self._check_cancel(job.id)
+        updated_job = self.jobs.update(
+            job.id,
+            spec=plan.spec.model_dump(),
+            narration_script=plan.narration_script,
+            title=plan.title[:200],
+            scenes=[scene.scene_id for scene in plan.spec.scenes],
+        )
+        if updated_job is None:
+            raise RuntimeError(f"Job {job.id} disappeared after storyboard generation")
+        self.jobs.add_event(
+            job.id,
+            "storyboard_validated",
+            stage="direct",
+            detail={
+                "provider": response.provider,
+                "model": response.model,
+                "scene_count": len(plan.spec.scenes),
+                "usage": response.usage,
+            },
+        )
+        self.stages.mark_completed(job.id, "direct")
+        self._render_and_complete(updated_job, plan.spec)
 
     def _prepare_assets(self, job: Job, spec: VideoSpec) -> None:
         """Resolve and validate every asset the spec needs, before rendering."""
+        self._check_cancel(job.id)
         self.stages.upsert_started(job.id, "assets")
         output_dir = job_dir(job.id)
         manifest = plan_job_assets(spec, job.id, output_dir)
@@ -260,6 +287,7 @@ class Worker:
 
     def _prepare_audio(self, job: Job, spec: VideoSpec) -> Path | None:
         """Produce narration, music, mix, and captions before rendering."""
+        self._check_cancel(job.id)
         self.stages.upsert_started(job.id, "audio")
         request = job.request or {}
         narration = job.narration_script or request.get("narration_script")
@@ -305,11 +333,13 @@ class Worker:
             checkpoint=DbCheckpoint(job.id, self),
             audio_path=audio_path,
         )
+        self._check_cancel(job.id)
         self.stages.mark_completed(job.id, "render", output_file=result["output_file"])
         self._finish_with_qa(job, spec, result, qa_budget)
 
     def _finish_with_qa(self, job: Job, spec: VideoSpec, result: dict, qa_budget: int) -> None:
         """Run QA on the rendered output; may trigger one bounded revision."""
+        self._check_cancel(job.id)
         self.stages.upsert_started(job.id, "qa")
         output_dir = Path(job_dir(job.id))
         request = job.request or {}
@@ -397,35 +427,29 @@ class Worker:
             },
         )
 
-        self.jobs.transition(
+        completed = self.jobs.transition(
             job.id, "completed", stage="packaging",
             output_file=result["output_file"],
             output_checksum=result["output_checksum"],
             renderer_version=result["renderer_version"],
             error=None,
         )
-        refreshed = self.jobs.get(job.id)
-        if refreshed is not None:
-            self._schedule_callback(refreshed, "completed")
-        logger.info("Job rendered", extra={"job_id": job.id, "event": "render_completed"})
-
-    def _execute_script_job(self, job: Job) -> None:
-        self.stages.upsert_started(job.id, "render")
-        output_path = job_dir(job.id) / "video.mp4"
-        render_script_video(job.id, output_path)
-        self.stages.mark_completed(job.id, "render", output_file=str(output_path))
-        self.jobs.transition(
-            job.id, "completed", stage="packaging",
-            output_file=str(output_path),
-            error=None,
-        )
+        if completed is None:
+            current = self.jobs.get(job.id)
+            if current is not None and current.status == "completed":
+                return
+            self._check_cancel(job.id)
+            raise RuntimeError("Job could not transition to completed")
         refreshed = self.jobs.get(job.id)
         if refreshed is not None:
             self._schedule_callback(refreshed, "completed")
         logger.info("Job rendered", extra={"job_id": job.id, "event": "render_completed"})
 
     def _finish_cancelled(self, job_id: str, detail: str) -> None:
-        self.jobs.transition(job_id, "cancelled", stage="render", error=detail)
+        cancelled = self.jobs.transition(job_id, "cancelled", stage="render", error=detail)
+        if cancelled is None:
+            return
+        self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
         job = self.jobs.get(job_id)
         if job is not None:
             self._schedule_callback(job, "cancelled", error=detail)
@@ -437,14 +461,20 @@ class Worker:
         url = (job.request or {}).get("callback_url")
         if not url:
             return
+        if not self.settings.signing_secret or not self.settings.public_base_url:
+            logger.error(
+                "Callback not scheduled: signing secret or public base URL is missing",
+                extra={"job_id": job.id},
+            )
+            return
         payload = {
             "job_id": job.id,
             "status": status,
             "title": job.title,
             "error": error,
             "output_checksum": job.output_checksum,
-            "video_url": f"/v1/jobs/{job.id}/video" if status == "completed" else None,
-            "result_url": f"/v1/jobs/{job.id}/result",
+            "video_url": None,
+            "result_url": None,
         }
         schedule_callback(
             self.webhooks,
@@ -453,6 +483,7 @@ class Worker:
             payload,
             max_attempts=self.settings.webhook_max_attempts,
             allow_private_networks=self.settings.webhook_allow_private_networks,
+            allowed_hosts=set(self.settings.webhook_allowed_hosts),
         )
 
     def _handle_failure(self, job: Job, exc: Exception) -> None:
@@ -476,9 +507,14 @@ class Worker:
             )
         else:
             self.stages.mark_failed(job_id, stage, str(exc), retrying=False)
-            self.jobs.transition(job_id, "failed", stage="render", error=str(exc))
+            failed = self.jobs.transition(job_id, "failed", stage="render", error=str(exc))
+            if failed is None:
+                current = self.jobs.get(job_id)
+                if current is not None and current.cancel_requested:
+                    self._finish_cancelled(job_id, "Cancellation requested")
+                return
             self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
-            self._schedule_callback(job, "failed", error=str(exc))
+            self._schedule_callback(failed, "failed", error=str(exc))
             logger.error(
                 "Job failed permanently",
                 extra={
@@ -488,7 +524,3 @@ class Worker:
                 },
             )
 
-
-def run_job_now(job_id: str) -> None:
-    """Synchronously claim and execute one job (inline/dev mode)."""
-    Worker().process_job(job_id)
