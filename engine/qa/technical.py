@@ -55,7 +55,7 @@ def _audio_integrated_loudness(video_path: Path) -> float | None:
     result = subprocess.run(
         [
             ffmpeg, "-hide_banner", "-i", str(video_path),
-            "-filter_complex", "ebur128=framelog=verbose",
+            "-af", "ebur128=framelog=verbose",
             "-f", "null", "-",
         ],
         capture_output=True, text=True, timeout=900,
