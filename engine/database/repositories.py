@@ -449,26 +449,57 @@ class WebhookDeliveryRepository:
             )
 
     def claim(self, delivery_id: str) -> bool:
-        """Atomically move a pending delivery to 'sending'; False if claimed elsewhere."""
+        """Atomically claim one pending callback delivery."""
         with session_scope() as session:
-            delivery = session.get(WebhookDelivery, delivery_id)
-            if delivery is None or delivery.status != "pending":
-                return False
-            delivery.status = "sending"
-            session.add(delivery)
-            session.flush()
-            return True
+            result = session.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.status == "pending",
+                )
+                .values(status="sending", updated_at=utcnow())
+                .returning(WebhookDelivery.id)
+            ).first()
+            return result is not None
+
+    def recover_stale_sending(self, stale_after_seconds: int = 30) -> int:
+        cutoff = utcnow() - timedelta(seconds=stale_after_seconds)
+        now = utcnow()
+        exhausted = WebhookDelivery.attempts + 1 >= WebhookDelivery.max_attempts
+        with session_scope() as session:
+            result = session.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.status == "sending",
+                    WebhookDelivery.updated_at < cutoff,
+                )
+                .values(
+                    status=case((exhausted, "failed"), else_="pending"),
+                    attempts=WebhookDelivery.attempts + 1,
+                    last_error="Dispatcher lease expired before delivery was finalized",
+                    next_attempt_at=case((exhausted, None), else_=now),
+                    updated_at=now,
+                )
+            )
+            return result.rowcount or 0
 
     def mark_delivered(self, delivery_id: str, status_code: int | None) -> None:
+        now = utcnow()
         with session_scope() as session:
-            delivery = session.get(WebhookDelivery, delivery_id)
-            if delivery is None:
-                return
-            delivery.status = "delivered"
-            delivery.last_status_code = status_code
-            delivery.last_error = None
-            delivery.delivered_at = utcnow()
-            session.add(delivery)
+            session.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.status == "sending",
+                )
+                .values(
+                    status="delivered",
+                    last_status_code=status_code,
+                    last_error=None,
+                    delivered_at=now,
+                    updated_at=now,
+                )
+            )
 
     def mark_failed(
         self,
@@ -480,21 +511,24 @@ class WebhookDeliveryRepository:
         retry_at: float | None = None,
         exhausted: bool = False,
     ) -> None:
+        values = {
+            "attempts": attempts,
+            "last_error": error,
+            "last_status_code": status_code,
+            "status": "failed" if exhausted else "pending",
+            "updated_at": utcnow(),
+        }
+        if not exhausted:
+            values["next_attempt_at"] = datetime.fromtimestamp(retry_at, tz=UTC)
         with session_scope() as session:
-            delivery = session.get(WebhookDelivery, delivery_id)
-            if delivery is None:
-                return
-            delivery.attempts = attempts
-            delivery.last_error = error
-            delivery.last_status_code = status_code
-            if exhausted:
-                delivery.status = "failed"
-            else:
-                delivery.status = "pending"
-                delivery.next_attempt_at = datetime.fromtimestamp(
-                    retry_at, tz=timezone.utc
+            session.execute(
+                update(WebhookDelivery)
+                .where(
+                    WebhookDelivery.id == delivery_id,
+                    WebhookDelivery.status == "sending",
                 )
-            session.add(delivery)
+                .values(**values)
+            )
 
     def list_for_job(self, job_id: str) -> list[WebhookDelivery]:
         with session_scope() as session:
