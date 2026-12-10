@@ -6,7 +6,7 @@ deterministic scene code renders, automated QA evaluates, orchestration manages 
 
 See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
 
-## Status: Phase 3 — job orchestration
+## Status: Phase 4 — AI director
 
 - **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
   event history. SQLite fallback for local development.
@@ -22,8 +22,13 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture an
   restarts the whole job), bounded retries with exponential backoff + jitter, cooperative
   cancellation, and concurrency limits. Redis is an optional wakeup channel only; the
   database stays the source of truth. A built-in inline worker keeps local dev one-command.
+- **AI director**: submit a topic/brief (or a script with `use_director`) and a configured
+  model provider returns a structured storyboard — brief, narration, and a validated
+  `VideoSpec`. Output passes strict Pydantic validation, gets one repair re-prompt on
+  malformed JSON, and is persisted as a checkpoint so retries never re-bill the LLM.
+  Provider adapters cover any OpenAI-compatible API plus Anthropic; no vendor SDK needed.
 
-Next phases: AI director (Phase 4), asset production (Phase 5), audio production (Phase 6).
+Next phases: asset production (Phase 5), audio production (Phase 6), autonomous QA (Phase 7).
 
 ## Requirements
 
@@ -113,8 +118,8 @@ alembic upgrade head        # apply migrations to a fresh database
 
 ## Limitations
 
-Before production: object storage for artifacts, secured callbacks to n8n, AI-directed scene
-planning (Phase 4), and full QA.
+Before production: object storage for artifacts, secured callbacks to n8n, AI-generated
+visual assets (Phase 5), narration audio (Phase 6), and full QA (Phase 7).
 
 Remotion has its own licensing terms. Verify the current licence and commercial eligibility
 before monetised/commercial use.

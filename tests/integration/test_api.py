@@ -172,3 +172,40 @@ def test_create_job_rejects_invalid_spec(client: TestClient):
     bad = dict(SPEC, fps=90)
     response = client.post("/v1/jobs", json={"spec": bad})
     assert response.status_code == 422
+
+
+def test_create_brief_job_queued_for_director(client: TestClient):
+    response = client.post(
+        "/v1/jobs",
+        json={"brief": "A short video explaining time dilation.", "title": "Time"},
+    )
+    assert response.status_code == 202
+    job_id = response.json()["job_id"]
+    status = client.get(f"/v1/jobs/{job_id}")
+    assert status.status_code == 200
+    assert status.json()["stage"] == "direct"
+    assert status.json()["scenes"] == []
+
+
+def test_create_job_rejects_multiple_inputs(client: TestClient):
+    response = client.post(
+        "/v1/jobs",
+        json={"brief": "A brief about something.", "script": "A script that is long enough."},
+    )
+    assert response.status_code == 422
+
+
+def test_create_job_rejects_brief_with_use_director_flag(client: TestClient):
+    response = client.post(
+        "/v1/jobs",
+        json={"brief": "A brief about something.", "use_director": True},
+    )
+    assert response.status_code == 422
+
+
+def test_create_job_rejects_unsupported_fps(client: TestClient):
+    response = client.post(
+        "/v1/jobs",
+        json={"brief": "A brief about something.", "fps": 45},
+    )
+    assert response.status_code == 422

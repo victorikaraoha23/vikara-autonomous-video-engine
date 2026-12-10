@@ -58,15 +58,16 @@ def create_job(payload: CreateJobRequest, repo: JobRepository = Depends(get_job_
             )
 
     job_id = f"job_{uuid.uuid4().hex[:20]}"
+    directed = payload.brief is not None or payload.use_director
     job = Job(
         id=job_id,
         idempotency_key=payload.idempotency_key,
         status="queued",
-        stage="render",
+        stage="direct" if directed else "render",
         title=payload.title,
         request=payload.model_dump(),
         spec=payload.spec.model_dump() if payload.spec else None,
-        scenes=split_script(payload.script) if payload.script else [],
+        scenes=[] if directed else (split_script(payload.script) if payload.script else []),
     )
     repo.create(job)
     _spawn_render(job_id)

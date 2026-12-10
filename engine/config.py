@@ -58,6 +58,31 @@ class Settings(BaseSettings):
 
     render_timeout_seconds: int = Field(default=1800, ge=1)
 
+    director_provider: str = Field(
+        default="none",
+        description="AI provider for the director: 'none', 'openai_compatible', or 'anthropic'.",
+    )
+    director_model: str = Field(
+        default="",
+        description="Model name the director requests from the provider.",
+    )
+    director_base_url: str = Field(
+        default="",
+        description="Override the provider API base URL (OpenAI-compatible providers).",
+    )
+    director_api_key: str | None = Field(
+        default=None,
+        description="API key for the director provider. Never logged or returned.",
+    )
+    director_timeout_seconds: float = Field(default=120.0, ge=1)
+    director_max_output_tokens: int = Field(default=4096, ge=256)
+    director_repair_attempts: int = Field(
+        default=1,
+        ge=0,
+        le=3,
+        description="How many times the director re-prompts the model with validation errors.",
+    )
+
 
 @lru_cache
 def get_settings() -> Settings:

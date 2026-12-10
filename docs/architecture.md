@@ -125,7 +125,7 @@ Remotion typography assembled into a valid 3.0 s H.264 MP4 (verified with ffprob
 inspection), plus ffmpeg wrapper tests on synthetic clips. These integration tests auto-skip
 when Blender/Remotion/ffmpeg are not installed.
 
-## Phase 3 — Job orchestration (current)
+## Phase 3 — Job orchestration (complete)
 
 Phase 3 replaces in-process background rendering with a database-backed worker pool. The
 PostgreSQL job tables remain the single source of truth; Redis is only an optional wakeup
@@ -174,3 +174,59 @@ Verification (Phase 3): 71 tests passing — retry policy units, claim atomicity
 `next_attempt_at` gating, stale requeue vs. exhausted-budget failure, cancellation in queued
 and rendering states, stage lifecycle, checkpoint reuse on retry, and real end-to-end worker
 renders (Remotion typography → normalise → concat → manifest).
+
+## Phase 4 — AI director (current)
+
+Phase 4 lets a topic or a script become a validated production plan. The AI decides
+*what* to create; the deterministic engine still executes *how*. No model output
+reaches the renderer without passing strict Pydantic validation.
+
+```
+POST /v1/jobs {brief | script | spec}
+  └─ worker (stage: direct)
+       ├─ provider adapter (openai_compatible | anthropic)
+       ├─ prompt contract (engine/director/prompts.py)  — exact JSON schema
+       ├─ extract_json → validate_plan (ProductionPlan: brief + narration + VideoSpec)
+       ├─ malformed? → one repair re-prompt with validation errors → else DirectorError
+       ├─ validated spec persisted to job.spec (retry never re-bills the LLM)
+       └─ stage: render (Phase 2 pipeline, unchanged)
+```
+
+Key decisions:
+
+- **Provider adapters, no vendor lock-in.** `engine/director/providers.py` defines a
+  minimal `TextProvider` interface with two adapters: `OpenAICompatibleProvider` (covers
+  OpenAI, Mistral, OpenRouter, Groq, …) and `AnthropicProvider`. Each implements
+  authentication, timeouts, bounded retries with backoff, rate-limit handling, and
+  request/response metadata. 4xx rejections are permanent; 429/5xx/timeouts retry.
+- **One JSON contract.** The director must return a single JSON object matching
+  `ProductionPlan` (title, brief, audience, narration_script, and a full `VideoSpec`).
+  Allowed scene types, enums, and numeric ranges in the prompt mirror the Pydantic
+  schemas exactly; anything outside the contract is rejected.
+- **Malformed output: correct or fail cleanly.** On validation failure the director
+  re-prompts once (configurable via `VIKARA_DIRECTOR_REPAIR_ATTEMPTS`) with the readable
+  validation errors. Failure after that raises `DirectorError` — a permanent job error,
+  because retrying the same prompt cannot fix a schema violation. Provider outages, in
+  contrast, remain retryable job failures.
+- **Scripts are preserved.** `script` + `use_director: true` instructs the director to
+  split the author's narration into scenes verbatim; without the flag, script jobs keep
+  the deterministic splitter from Phase 1. Supplied `spec` jobs never touch the LLM.
+- **Validated plans are checkpoints.** Once a plan validates, its spec is stored on the
+  job row; retries re-render from the stored spec without calling the provider again.
+  A `storyboard_validated` event records provider, model, scene count, and token usage.
+- **Controlled revision planning.** `Director.plan_revision(previous_spec, findings)`
+  produces a corrected plan from QA findings, constrained to change only what the
+  findings require — the hook Phase 7 will drive automatically.
+
+Configuration: `VIKARA_DIRECTOR_PROVIDER` (`none` disables AI storyboarding — brief
+jobs then fail permanently with a clear message), `VIKARA_DIRECTOR_MODEL`,
+`VIKARA_DIRECTOR_BASE_URL`, `VIKARA_DIRECTOR_API_KEY`, `VIKARA_DIRECTOR_TIMEOUT_SECONDS`,
+`VIKARA_DIRECTOR_MAX_OUTPUT_TOKENS`, `VIKARA_DIRECTOR_REPAIR_ATTEMPTS`. The API key is
+never logged, persisted, or returned by any endpoint.
+
+Verification (Phase 4): 108 tests passing — adapter behaviour against mocked HTTP
+(auth headers, 429 retry then success, 5xx exhaustion, 401 permanent, timeouts), JSON
+extraction from fenced/prose-wrapped output, schema validation errors, repair flow with
+validation errors fed back, permanent-vs-retryable classification, end-to-end directed
+renders (brief → validated spec → real Remotion + Blender MP4), retry reusing the
+persisted spec without a second provider call, and API brief-mode acceptance rules.
