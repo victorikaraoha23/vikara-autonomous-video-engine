@@ -35,7 +35,10 @@ def validate_callback_url(
     if parsed.username or parsed.password:
         raise ValueError("Callback URL must not contain embedded credentials")
     host = parsed.hostname.rstrip(".").lower()
-    if allowed_hosts and host not in {item.rstrip(".").lower() for item in allowed_hosts}:
+    normalized_hosts = {item.rstrip(".").lower() for item in (allowed_hosts or set())}
+    if not normalized_hosts:
+        raise ValueError("VIKARA_WEBHOOK_ALLOWED_HOSTS must contain at least one hostname")
+    if host not in normalized_hosts:
         raise ValueError("Callback host is not in VIKARA_WEBHOOK_ALLOWED_HOSTS")
     if allow_private_networks:
         return
