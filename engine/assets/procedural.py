@@ -35,6 +35,8 @@ def build_blender_geometry(key: dict, output: Path) -> Path:
             "Blender binary not found; set VIKARA_BLENDER_PATH to a headless Blender build"
         )
     output.parent.mkdir(parents=True, exist_ok=True)
+    # Blender can leave an existing placeholder untouched after an overwrite prompt.
+    output.unlink(missing_ok=True)
     payload = {
         "asset_id": key["asset_id"],
         "geometry": key["geometry"],
