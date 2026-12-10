@@ -2,35 +2,25 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field, model_validator
 
-from engine.animation.scene_spec import VideoSpec
+from engine.animation.scene_spec import VideoSpec, SUPPORTED_FPS
 
 
 class CreateJobRequest(BaseModel):
     brief: str | None = Field(default=None, min_length=10, max_length=4000)
     script: str | None = Field(default=None, min_length=10, max_length=12000)
     spec: VideoSpec | None = None
-    use_director: bool = Field(
-        default=False,
-        description="Storyboard a 'script' with the AI director instead of the deterministic splitter.",
-    )
-    width: int = Field(default=1920, ge=64, le=4096)
-    height: int = Field(default=1080, ge=64, le=4096)
+    width: int = Field(default=1080, ge=64, le=4096)
+    height: int = Field(default=1920, ge=64, le=4096)
     fps: int = Field(default=30)
     target_seconds: float = Field(default=30.0, gt=0, le=600)
-    include_music: bool = Field(
-        default=True,
-        description="Add a procedural music bed, ducked under narration.",
-    )
-    include_captions: bool = Field(
-        default=True,
-        description="Generate SRT and WebVTT captions from the narration.",
-    )
+    include_music: bool = Field(default=True)
+    include_captions: bool = Field(default=True)
     title: str = Field(default="A short story", max_length=120)
     idempotency_key: str | None = Field(default=None, max_length=128)
     callback_url: str | None = Field(
         default=None,
         max_length=2048,
-        description="HTTPS webhook URL that receives a signed callback on every terminal job state.",
+        description="HTTPS webhook URL that receives a signed callback on terminal job states.",
     )
 
     @model_validator(mode="after")
@@ -44,20 +34,12 @@ class CreateJobRequest(BaseModel):
             )
             if value is not None
         ]
-        if not provided:
+        if len(provided) != 1:
             raise ValueError("Provide exactly one of 'brief', 'script', or 'spec'")
-        if len(provided) > 1:
-            raise ValueError(
-                f"'brief', 'script', and 'spec' are mutually exclusive (got: {', '.join(provided)})"
-            )
-        if self.brief is not None and self.use_director:
-            raise ValueError("'use_director' applies only to 'script' jobs; briefs always use the director")
         return self
 
     @model_validator(mode="after")
     def check_fps(self) -> CreateJobRequest:
-        from engine.animation.scene_spec import SUPPORTED_FPS
-
         if self.fps not in SUPPORTED_FPS:
             raise ValueError(f"fps must be one of {sorted(SUPPORTED_FPS)}")
         return self
@@ -83,6 +65,7 @@ class JobStatusResponse(BaseModel):
     updated_at: str | None
     completed_at: str | None
     attempts: int
+    cancel_requested: bool = False
     video_url: str | None = None
 
 
