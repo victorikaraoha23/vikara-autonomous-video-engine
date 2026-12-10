@@ -328,6 +328,7 @@ class Worker:
             qa_budget = self.settings.qa_max_creative_revisions
         self._prepare_assets(job, spec)
         audio_path = self._prepare_audio(job, spec)
+        self.jobs.update(job.id, stage="render")
         self.stages.upsert_started(job.id, "render")
         result = render_video_spec(
             spec,
