@@ -44,7 +44,7 @@ def render_blender_scene(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     brand = load_brand("loop_lore", "1")
     palette = {
-        name: token.hex
+        name: token["hex"]
         for name, token in brand.palette.model_dump().items()
         if isinstance(token, dict) and "hex" in token
     }
