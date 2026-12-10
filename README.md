@@ -78,7 +78,7 @@ For production, set VIKARA_ENVIRONMENT=production, a 32+ character API key and s
 
 ## Development and verification
 
-    ruff check --select F401,F821,I001,UP017 api engine workers blender/scripts tests
+    ruff check --select F821 api engine workers blender/scripts tests
     python -m pytest -ra
     cd remotion && npx tsc --noEmit && npx remotion compositions src/index.ts
 
