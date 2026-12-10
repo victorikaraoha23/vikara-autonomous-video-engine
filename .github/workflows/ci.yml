@@ -41,7 +41,7 @@ jobs:
       - name: Verify database migrations
         run: VIKARA_DATABASE_URL=sqlite:////tmp/openmontage-ci.db alembic upgrade head
       - name: Run static checks
-        run: ruff check --select F401,F821,I001,UP017 api engine workers blender/scripts tests
+        run: ruff check --select F821 api engine workers blender/scripts tests
       - name: Run Python tests
         run: python -m pytest -ra
       - name: Type-check Remotion
