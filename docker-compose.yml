@@ -1,4 +1,20 @@
 services:
+  migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    env_file: .env
+    environment:
+      VIKARA_DATABASE_URL: postgresql+psycopg://video_engine:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/video_engine
+      VIKARA_INLINE_WORKER: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
   api:
     build:
       context: .
@@ -6,34 +22,49 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
+      VIKARA_DATABASE_URL: postgresql+psycopg://video_engine:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/video_engine
+      VIKARA_DATA_DIR: /data
+      VIKARA_RENDERS_DIR: /data/jobs
+      VIKARA_ASSETS_DIR: /data/assets
       VIKARA_INLINE_WORKER: "false"
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_started
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - job_data:/data
-    read_only: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=256m
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
 
   worker:
     build:
       context: .
-      dockerfile: infrastructure/docker/Dockerfile.api
+      dockerfile: infrastructure/docker/Dockerfile.worker
     restart: unless-stopped
     command: ["python", "-m", "workers.general_worker"]
     env_file: .env
+    environment:
+      VIKARA_DATABASE_URL: postgresql+psycopg://video_engine:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/video_engine
+      VIKARA_DATA_DIR: /data
+      VIKARA_RENDERS_DIR: /data/jobs
+      VIKARA_ASSETS_DIR: /data/assets
+      VIKARA_INLINE_WORKER: "false"
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_started
+      migrate:
+        condition: service_completed_successfully
     volumes:
       - job_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=1g
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
 
@@ -54,16 +85,6 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis_data:/data
-    security_opt:
-      - no-new-privileges:true
-
 volumes:
   job_data:
   postgres_data:
-  redis_data:
