@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import FileResponse
+from sqlalchemy.exc import IntegrityError
 
 from api.app.core.config import get_settings
 from api.app.dependencies.auth import require_api_key, verify_download_access
@@ -19,25 +20,12 @@ from api.app.schemas.jobs import (
     RetryJobResponse,
 )
 from engine.database.models import Job
-from engine.database.repositories import JobRepository
+from engine.database.repositories import JobRepository, JobStageRepository
 from engine.delivery.signing import create_download_token
 from engine.delivery.webhooks import validate_callback_url
-from engine.orchestration import queue
 from engine.orchestration.state_machine import is_terminal, validate_transition
-from engine.rendering.remotion_renderer import split_script
 
 router = APIRouter()
-
-
-def _spawn_render(job_id: str) -> None:
-    """Dev mode: run an inline worker thread. In deployment the worker service polls the database."""
-    settings = get_settings()
-    if settings.inline_worker:
-        from engine.orchestration.worker import run_job_now
-
-        threading.Thread(target=run_job_now, args=(job_id,), daemon=True).start()
-    else:
-        queue.notify_job_ready()
 
 
 def _status_response(job: Job) -> JobStatusResponse:
@@ -53,15 +41,23 @@ def create_job(
     repo: JobRepository = Depends(get_job_repository),
     _: None = Depends(require_api_key),
 ):
+    settings = get_settings()
     if payload.callback_url is not None:
-        settings = get_settings()
+        if settings.environment.lower() in {"production", "prod"} and not payload.callback_url.lower().startswith("https://"):
+            raise HTTPException(422, "Production callback_url must use HTTPS")
         try:
             validate_callback_url(
                 payload.callback_url,
                 allow_private_networks=settings.webhook_allow_private_networks,
+                allowed_hosts=set(settings.webhook_allowed_hosts),
             )
         except ValueError as exc:
             raise HTTPException(422, f"Invalid callback_url: {exc}") from exc
+        if not settings.signing_secret or not settings.public_base_url:
+            raise HTTPException(422, "Callbacks require VIKARA_SIGNING_SECRET and VIKARA_PUBLIC_BASE_URL")
+        if settings.environment.lower() in {"production", "prod"} and not settings.webhook_allowed_hosts:
+            raise HTTPException(422, "Production callbacks require VIKARA_WEBHOOK_ALLOWED_HOSTS")
+
     if payload.idempotency_key:
         existing = repo.get_by_idempotency_key(payload.idempotency_key)
         if existing is not None:
@@ -74,7 +70,7 @@ def create_job(
             )
 
     job_id = f"job_{uuid.uuid4().hex[:20]}"
-    directed = payload.brief is not None or payload.use_director
+    directed = payload.brief is not None or payload.script is not None
     job = Job(
         id=job_id,
         idempotency_key=payload.idempotency_key,
@@ -83,16 +79,29 @@ def create_job(
         title=payload.title,
         request=payload.model_dump(),
         spec=payload.spec.model_dump() if payload.spec else None,
-        scenes=[] if directed else (split_script(payload.script) if payload.script else []),
+        scenes=[],
     )
-    repo.create(job)
-    _spawn_render(job_id)
+    try:
+        created = repo.create(job)
+    except IntegrityError:
+        if payload.idempotency_key:
+            existing = repo.get_by_idempotency_key(payload.idempotency_key)
+            if existing is not None:
+                return CreateJobResponse(
+                    job_id=existing.id,
+                    status=existing.status,
+                    progress=existing.progress,
+                    status_url=f"/v1/jobs/{existing.id}",
+                    result_url=f"/v1/jobs/{existing.id}/result",
+                )
+        raise
+
     return CreateJobResponse(
-        job_id=job_id,
-        status=job.status,
-        progress=0,
-        status_url=f"/v1/jobs/{job_id}",
-        result_url=f"/v1/jobs/{job_id}/result",
+        job_id=created.id,
+        status=created.status,
+        progress=created.progress,
+        status_url=f"/v1/jobs/{created.id}",
+        result_url=f"/v1/jobs/{created.id}/result",
     )
 
 
@@ -125,8 +134,6 @@ def get_job_stages(
     repo: JobRepository = Depends(get_job_repository),
     _: None = Depends(require_api_key),
 ):
-    from engine.database.repositories import JobStageRepository
-
     if repo.get(job_id) is None:
         raise HTTPException(404, "Job not found")
     return [stage.to_dict() for stage in JobStageRepository().get_stages(job_id)]
@@ -162,30 +169,48 @@ def retry_job(
     if job.status != "failed":
         raise HTTPException(409, f"Only failed jobs can be retried (status: {job.status})")
     validate_transition("failed", "queued")
+    request = job.request or {}
+    retry_stage = "direct" if job.spec is None and (request.get("brief") or request.get("script")) else "render"
     updated = repo.transition(
-        job_id, "queued", stage="render", error=None, next_attempt_at=None
+        job_id,
+        "queued",
+        stage=retry_stage,
+        error=None,
+        next_attempt_at=None,
+        attempts=0,
+        claimed_by=None,
+        heartbeat_at=None,
+        cancel_requested=False,
     )
-    assert updated is not None
-    _spawn_render(job_id)
+    if updated is None:
+        raise HTTPException(409, "Job state changed before retry could be scheduled")
     return RetryJobResponse(job_id=job_id, status="queued")
 
 
 @router.get("/jobs/{job_id}/result")
 def get_result(
     job_id: str,
+    token: str | None = None,
+    x_api_key: str | None = Header(default=None),
     repo: JobRepository = Depends(get_job_repository),
-    _: None = Depends(require_api_key),
 ):
+    verify_download_access(job_id, token, x_api_key)
     job = repo.get(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")
     if job.status != "completed":
         raise HTTPException(409, f"Job is not completed (status: {job.status})")
+
+    settings = get_settings()
+    base_url = settings.public_base_url.rstrip("/")
+    video_path = f"/v1/jobs/{job.id}/video"
+    if token:
+        video_path = f"{video_path}?token={token}"
     result = {
         "job_id": job.id,
         "status": job.status,
         "title": job.title,
-        "video_url": f"/v1/jobs/{job.id}/video",
+        "video_url": f"{base_url}{video_path}" if base_url else video_path,
         "output_checksum": job.output_checksum,
         "renderer_version": job.renderer_version,
     }
@@ -195,7 +220,13 @@ def get_result(
         result["timeline"] = manifest.get("timeline")
         result["probed"] = manifest.get("probed")
     else:
-        result["duration_estimate_seconds"] = round(len(job.scenes) * 6, 1)
+        durations = [
+            float(scene.get("duration_seconds", 0))
+            for scene in (job.spec or {}).get("scenes", [])
+        ]
+        if durations:
+            result["duration_seconds"] = round(sum(durations), 3)
+
     asset_manifest_path = Path(job.output_file or "").parent / "assets" / "manifest.json"
     if asset_manifest_path.exists():
         asset_manifest = json.loads(asset_manifest_path.read_text(encoding="utf-8"))
@@ -252,9 +283,11 @@ def get_download_url(
     token, expires = create_download_token(
         job_id, settings.signing_secret, settings.signed_url_ttl_seconds
     )
+    path = f"/v1/jobs/{job_id}/video?token={token}"
+    base_url = settings.public_base_url.rstrip("/")
     return {
-        "url": f"/v1/jobs/{job_id}/video?token={token}",
-        "expires_at": datetime.fromtimestamp(expires, tz=timezone.utc).isoformat(),
+        "url": f"{base_url}{path}" if base_url else path,
+        "expires_at": datetime.fromtimestamp(expires, tz=UTC).isoformat(),
     }
 
 
