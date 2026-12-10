@@ -125,39 +125,41 @@ def plan_job_audio(
         )
         segment_entries.append(entry)
 
-    # Generate restrained, deterministic sound accents from scene semantics.
-    sfx_dir = audio_dir / "sfx"
-    for scene_index, (scene, timeline_entry) in enumerate(zip(spec.scenes, timeline.entries)):
-        scene_start = timeline_entry.start_frame / timeline.fps
-        scene_duration = timeline_entry.duration_frames / timeline.fps
-        events: list[tuple[str, float]] = []
-        if scene_index > 0:
-            events.append(("whoosh", scene_start + 0.03))
-        if scene.type == "cinematic_hook":
-            events.append(("impact", scene_start + 0.05))
-        elif scene.type == "concept_diagram":
-            events.append(("tick", scene_start + scene_duration * 0.52))
-        elif scene.type == "process_flow":
-            steps = getattr(scene, "steps", [])
-            for step_index in range(min(len(steps), 4)):
-                events.append((
-                    "tick",
-                    scene_start + scene_duration * (step_index + 1) / (len(steps) + 1),
-                ))
-        elif scene.type == "quote_insight":
-            events.append(("impact", scene_start + scene_duration * 0.62))
-        elif scene.type == "atmospheric_metaphor":
-            events.append(("whoosh", scene_start + scene_duration * 0.35))
+    # Avoid introducing an audio track into explicitly silent jobs.
+    if include_music or narration:
+        # Generate restrained, deterministic sound accents from scene semantics.
+        sfx_dir = audio_dir / "sfx"
+        for scene_index, (scene, timeline_entry) in enumerate(zip(spec.scenes, timeline.entries)):
+            scene_start = timeline_entry.start_frame / timeline.fps
+            scene_duration = timeline_entry.duration_frames / timeline.fps
+            events: list[tuple[str, float]] = []
+            if scene_index > 0:
+                events.append(("whoosh", scene_start + 0.03))
+            if scene.type == "cinematic_hook":
+                events.append(("impact", scene_start + 0.05))
+            elif scene.type == "concept_diagram":
+                events.append(("tick", scene_start + scene_duration * 0.52))
+            elif scene.type == "process_flow":
+                steps = getattr(scene, "steps", [])
+                for step_index in range(min(len(steps), 4)):
+                    events.append((
+                        "tick",
+                        scene_start + scene_duration * (step_index + 1) / (len(steps) + 1),
+                    ))
+            elif scene.type == "quote_insight":
+                events.append(("impact", scene_start + scene_duration * 0.62))
+            elif scene.type == "atmospheric_metaphor":
+                events.append(("whoosh", scene_start + scene_duration * 0.35))
 
-        for event_index, (event_name, start_seconds) in enumerate(events):
-            target = sfx_dir / f"{scene.scene_id}_{event_name}_{event_index}.wav"
-            try:
-                effect = build_sound_effect(event_name, target)
-            except (RuntimeError, ValueError) as exc:
-                raise AudioError(f"Sound effect generation failed for {scene.scene_id}: {exc}") from exc
-            effect.update(scene_id=scene.scene_id, start_seconds=round(start_seconds, 3))
-            sound_effect_entries.append(effect)
-            mix_inputs.append(MixInput(file=target, start_seconds=start_seconds, kind="sfx"))
+            for event_index, (event_name, start_seconds) in enumerate(events):
+                target = sfx_dir / f"{scene.scene_id}_{event_name}_{event_index}.wav"
+                try:
+                    effect = build_sound_effect(event_name, target)
+                except (RuntimeError, ValueError) as exc:
+                    raise AudioError(f"Sound effect generation failed for {scene.scene_id}: {exc}") from exc
+                effect.update(scene_id=scene.scene_id, start_seconds=round(start_seconds, 3))
+                sound_effect_entries.append(effect)
+                mix_inputs.append(MixInput(file=target, start_seconds=start_seconds, kind="sfx"))
 
     music_entry: dict | None = None
     if include_music:
