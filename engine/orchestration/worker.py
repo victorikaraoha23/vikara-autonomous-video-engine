@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from engine.animation.scene_spec import VideoSpec
+from engine.assets.planner import plan_job_assets
 from engine.config import get_settings
 from engine.database.models import Job
 from engine.database.repositories import (
@@ -212,7 +213,22 @@ class Worker:
             spec = plan.spec
         self._render_and_complete(job, spec)
 
+    def _prepare_assets(self, job: Job, spec: VideoSpec) -> None:
+        """Resolve and validate every asset the spec needs, before rendering."""
+        self.stages.upsert_started(job.id, "assets")
+        output_dir = job_dir(job.id)
+        manifest = plan_job_assets(spec, job.id, output_dir)
+        manifest_path = Path(output_dir) / "assets" / "manifest.json"
+        self.stages.mark_completed(job.id, "assets", output_file=str(manifest_path))
+        self.jobs.add_event(
+            job.id,
+            "assets_ready",
+            stage="assets",
+            detail={"count": len(manifest["assets"])},
+        )
+
     def _render_and_complete(self, job: Job, spec: VideoSpec) -> None:
+        self._prepare_assets(job, spec)
         self.stages.upsert_started(job.id, "render")
         result = render_video_spec(
             spec, job_dir(job.id), checkpoint=DbCheckpoint(job.id, self)

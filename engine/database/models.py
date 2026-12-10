@@ -139,3 +139,43 @@ class JobEvent(Base):
             "detail": self.detail,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+
+
+class Asset(Base):
+    """Library asset with provenance: where it came from, licence, usage, validation."""
+
+    __tablename__ = "assets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    type: Mapped[str] = mapped_column(String(32), index=True)
+    source: Mapped[str] = mapped_column(String(64))
+    file: Mapped[str] = mapped_column(Text)
+    license: Mapped[str] = mapped_column(String(128), default="original_generated_asset")
+    scene_ids: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
+    input_hash: Mapped[str] = mapped_column(String(128), index=True)
+    sha256: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    origin_job_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "asset_id": self.asset_id,
+            "type": self.type,
+            "source": self.source,
+            "file": self.file,
+            "license": self.license,
+            "scene_ids": self.scene_ids,
+            "status": self.status,
+            "width": self.width,
+            "height": self.height,
+            "error": self.error,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }

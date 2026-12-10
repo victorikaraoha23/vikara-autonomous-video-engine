@@ -92,7 +92,7 @@ def test_worker_executes_queued_spec_job(worker: Worker):
     assert finished.status == "completed"
     assert finished.output_file and Path(finished.output_file).exists()
     stages = {s.stage: s.status for s in worker.stages.get_stages(job.id)}
-    assert stages == {"validate": "completed", "render": "completed"}
+    assert stages == {"validate": "completed", "assets": "completed", "render": "completed"}
 
 
 @needs_renderers

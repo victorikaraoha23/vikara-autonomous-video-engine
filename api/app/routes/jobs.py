@@ -156,6 +156,10 @@ def get_result(job_id: str, repo: JobRepository = Depends(get_job_repository)):
         result["probed"] = manifest.get("probed")
     else:
         result["duration_estimate_seconds"] = round(len(job.scenes) * 6, 1)
+    asset_manifest_path = Path(job.output_file or "").parent / "assets" / "manifest.json"
+    if asset_manifest_path.exists():
+        asset_manifest = json.loads(asset_manifest_path.read_text(encoding="utf-8"))
+        result["assets"] = asset_manifest.get("assets", [])
     return result
 
 

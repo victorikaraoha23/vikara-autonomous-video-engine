@@ -69,8 +69,9 @@ def probe(path: Path) -> ProbeResult:
     num, _, den = video.get("r_frame_rate", "0/1").partition("/")
     fps = float(num) / float(den or 1)
     audio = next((s for s in data["streams"] if s.get("codec_type") == "audio"), None)
+    duration_raw = data.get("format", {}).get("duration")
     return ProbeResult(
-        duration_seconds=float(data["format"]["duration"]),
+        duration_seconds=float(duration_raw) if duration_raw is not None else 0.0,
         width=video["width"],
         height=video["height"],
         fps=fps,
