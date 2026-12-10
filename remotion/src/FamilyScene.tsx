@@ -6,7 +6,8 @@ import { AtmosphericBackground } from "./components/backgrounds";
 import { BrandMark, CaptionBlock, FadeThrough, SafeAreaFrame, SceneProgress } from "./components/brand-elements";
 import { CircularProcess, ConceptDiagram, FeedbackLoop } from "./components/diagrams";
 import { ComparisonPanel, InsightPanel, MetricCard, ScaleComparison, StepSequence } from "./components/infographics";
-import { AbstractOrbit, FloatingParticles, GeometricShapes, LayeredWaves, LightRays } from "./components/atmosphere";
+import { AbstractOrbit, FloatingParticles, GeometricShapes, LayeredWaves, LightRays, NeuralNetwork } from "./components/atmosphere";
+import { CameraMove, DepthBackdrop } from "./components/camera";
 import { SceneTransition, type TransitionName } from "./components/transitions";
 import { CinematicTitle, KineticText, PullQuote } from "./components/typography";
 import { entranceProgress, exitProgress } from "./lib/motion";
@@ -29,6 +30,7 @@ function Motif({ motif }: { motif: string }) {
   if (motif === "orbit") return <AbstractOrbit />;
   if (motif === "light_rays") return <LightRays />;
   if (motif === "geometric") return <GeometricShapes />;
+  if (motif === "network") return <NeuralNetwork seed={motif} />;
   return <FloatingParticles />;
 }
 
@@ -199,7 +201,10 @@ export const FamilyScene: React.FC<FamilySceneProps> = ({ scene }) => {
   const content = (
     <FadeThrough>
       <AbsoluteFill style={{ background: color("background_base") }}>
-        <AtmosphericBackground seed={scene.scene_id} />
+        <CameraMove seed={scene.scene_id}>
+          <AtmosphericBackground seed={scene.scene_id} />
+          <DepthBackdrop seed={`${scene.scene_id}-depth`} />
+        </CameraMove>
         <SafeAreaFrame>
           <FamilyBody scene={scene} />
         </SafeAreaFrame>

@@ -8,6 +8,7 @@ from engine.animation.scene_spec import MAX_SCENE_DURATION_SECONDS, VideoSpec
 from engine.animation.families import REMOTION_FAMILY_TYPES
 from engine.showcase.loop_lore import (
     PRIMARY_TOPIC,
+    SHOWCASE_NARRATION,
     SHOWCASE_SPECS,
     VARIANT_TOPIC,
     name_forgetting_spec,
@@ -82,6 +83,27 @@ class TestVariantShowcase:
         spec = name_forgetting_spec()
         families = {scene.type for scene in spec.scenes}
         assert len(families) >= 5
+
+
+class TestNarrationScripts:
+    def test_every_topic_has_a_script(self):
+        assert set(SHOWCASE_NARRATION) == set(SHOWCASE_SPECS)
+
+    @pytest.mark.parametrize("builder", [overthink_spec, name_forgetting_spec])
+    def test_sentence_count_matches_scene_count(self, builder):
+        from engine.audio.segments import split_sentences
+
+        spec = builder()
+        script = SHOWCASE_NARRATION[
+            "overthinking" if builder is overthink_spec else "name_forgetting"
+        ]
+        assert len(split_sentences(script)) == len(spec.scenes)
+
+    def test_sentences_are_speakable_length(self):
+        for script in SHOWCASE_NARRATION.values():
+            for sentence in script.split("."):
+                if sentence.strip():
+                    assert len(sentence.split()) <= 16
 
 
 class TestRegistry:

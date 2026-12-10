@@ -125,6 +125,87 @@ class OpenAICompatibleNarration:
         raise last_error or NarrationProviderError("Narration provider failed")
 
 
+EDGE_DEFAULT_VOICE = "en-US-AndrewMultilingualNeural"
+
+
+def normalise_edge_voice(voice: str | None) -> str:
+    """Map non-edge voice names (e.g. the OpenAI default "alloy") to a real edge voice."""
+    if voice and "Neural" in voice:
+        return voice
+    return EDGE_DEFAULT_VOICE
+
+
+def edge_rate(speed: float) -> str:
+    """Convert a playback multiplier (1.0 = normal) into edge-tts rate syntax."""
+    return f"{int(round((speed - 1) * 100)):+d}%"
+
+
+def _edge_synthesize(text: str, voice: str, rate: str) -> bytes:
+    """Blocking synthesis helper (module-level so tests can monkeypatch it)."""
+    import asyncio
+
+    import edge_tts
+
+    async def _collect() -> bytes:
+        chunks: list[bytes] = []
+        stream = edge_tts.Communicate(text, voice, rate=rate).stream()
+        async for chunk in stream:
+            if chunk["type"] == "audio":
+                chunks.append(chunk["data"])
+        return b"".join(chunks)
+
+    return asyncio.run(_collect())
+
+
+class EdgeNarration:
+    """Free neural TTS via the Microsoft Edge read-aloud service (edge-tts)."""
+
+    name = "edge"
+
+    def __init__(self, voice: str, speed: float, timeout_seconds: float) -> None:
+        self.default_voice = normalise_edge_voice(voice)
+        if self.default_voice != voice:
+            logger.warning(
+                "Configured narration voice is not an edge voice; using default",
+                extra={"extra": {"configured": voice, "resolved": self.default_voice}},
+            )
+        self.default_speed = speed
+        self.timeout_seconds = timeout_seconds
+
+    def speak(self, text: str, *, voice: str, speed: float) -> NarrationResult:
+        resolved_voice = normalise_edge_voice(voice or self.default_voice)
+        rate = edge_rate(speed if speed and speed > 0 else self.default_speed)
+        last_error: Exception | None = None
+        for attempt in range(1, TTS_ATTEMPTS + 1):
+            try:
+                data = _edge_synthesize(text[:4096], resolved_voice, rate)
+                if not data:
+                    last_error = NarrationProviderError(
+                        "Edge narration returned an empty audio payload"
+                    )
+                else:
+                    return NarrationResult(
+                        data=data,
+                        content_type="audio/mpeg",
+                        model="edge-tts",
+                        voice=resolved_voice,
+                    )
+            except ValueError as exc:
+                raise NarrationProviderConfigError(
+                    f"Edge narration rejected voice {resolved_voice!r}: {exc}"
+                ) from exc
+            except (OSError, RuntimeError) as exc:
+                last_error = NarrationProviderError(f"Edge narration failed: {exc}")
+            if attempt < TTS_ATTEMPTS:
+                delay = min(4.0, 2 ** attempt + 0.5)
+                logger.warning(
+                    "Edge narration attempt failed; retrying",
+                    extra={"extra": {"attempt": attempt, "error": str(last_error)[:200]}},
+                )
+                time.sleep(delay)
+        raise last_error or NarrationProviderError("Edge narration failed")
+
+
 def build_narration_provider(settings=None) -> NarrationProvider | None:
     settings = settings or get_settings()
     if settings.narration_provider == "none":
@@ -134,6 +215,12 @@ def build_narration_provider(settings=None) -> NarrationProvider | None:
             base_url=settings.narration_base_url,
             api_key=settings.narration_api_key,
             model=settings.narration_model,
+            timeout_seconds=settings.narration_timeout_seconds,
+        )
+    if settings.narration_provider == "edge":
+        return EdgeNarration(
+            voice=settings.narration_voice,
+            speed=settings.narration_speed,
             timeout_seconds=settings.narration_timeout_seconds,
         )
     raise NarrationProviderConfigError(

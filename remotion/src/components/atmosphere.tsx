@@ -185,6 +185,98 @@ export const GeometricShapes: React.FC<{ seed?: string }> = ({ seed = "geo" }) =
   );
 };
 
+export const NeuralNetwork: React.FC<{ seed?: string; nodes?: number }> = ({
+  seed = "network",
+  nodes = 9,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const randoms = seededFloats(seed, nodes * 2 + 8);
+  const points = Array.from({ length: nodes }, (_, index) => ({
+    x: 110 + randoms[index * 2] * 860,
+    y: 340 + randoms[index * 2 + 1] * 1240,
+    size: 10 + randoms[index] * 14,
+  }));
+  const edges: Array<{ a: number; b: number }> = [];
+  points.forEach((point, index) => {
+    const near = points
+      .map((other, otherIndex) => ({
+        index: otherIndex,
+        distance: Math.hypot(other.x - point.x, other.y - point.y),
+      }))
+      .filter((candidate) => candidate.index !== index)
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 2);
+    near.forEach((candidate) => {
+      const key = `${Math.min(index, candidate.index)}-${Math.max(index, candidate.index)}`;
+      if (!edges.some((edge) => `${Math.min(edge.a, edge.b)}-${Math.max(edge.a, edge.b)}` === key)) {
+        edges.push({ a: index, b: candidate.index });
+      }
+    });
+  });
+  const pulseCount = Math.min(6, edges.length);
+  return (
+    <AbsoluteFill>
+      <svg
+        width={1080}
+        height={1920}
+        style={{ position: "absolute", inset: 0, opacity: 0.8 }}
+      >
+        {edges.map((edge, index) => {
+          const a = points[edge.a];
+          const b = points[edge.b];
+          const flicker =
+            0.3 + 0.25 * Math.sin((frame / fps) * (0.8 + (index % 3) * 0.3) + index);
+          return (
+            <line
+              key={`edge-${index}`}
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke={color("support_cyan")}
+              strokeWidth={2}
+              opacity={flicker}
+            />
+          );
+        })}
+        {Array.from({ length: pulseCount }, (_, index) => {
+          const edge = edges[(index * 3) % edges.length];
+          const a = points[edge.a];
+          const b = points[edge.b];
+          const speed = 0.25 + randoms[nodes * 2 + index] * 0.35;
+          const t = ((frame / fps) * speed + randoms[nodes * 2 + pulseCount + index]) % 1;
+          const x = a.x + (b.x - a.x) * t;
+          const y = a.y + (b.y - a.y) * t;
+          return (
+            <circle
+              key={`pulse-${index}`}
+              cx={x}
+              cy={y}
+              r={7}
+              fill={color("accent_primary")}
+              opacity={Math.sin(t * Math.PI)}
+            />
+          );
+        })}
+        {points.map((point, index) => {
+          const breathe = 0.7 + 0.3 * Math.sin((frame / fps) * (0.6 + randoms[index] * 0.6) + index);
+          return (
+            <circle
+              key={`node-${index}`}
+              cx={point.x}
+              cy={point.y}
+              r={point.size}
+              fill={index % 4 === 0 ? color("accent_primary") : color("accent_secondary")}
+              opacity={breathe}
+            />
+          );
+        })}
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
 export const FocusPulse: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();

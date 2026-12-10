@@ -162,7 +162,9 @@ class AtmosphericMetaphorScene(SceneFamilyBase):
 
     type: Literal["atmospheric_metaphor"] = "atmospheric_metaphor"
     label: str = Field(min_length=2, max_length=120)
-    motif: Literal["waves", "orbit", "particles", "light_rays", "geometric"] = "waves"
+    motif: Literal[
+        "waves", "orbit", "particles", "light_rays", "geometric", "network"
+    ] = "waves"
 
 
 class MetricSpec(BaseModel):
