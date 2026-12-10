@@ -17,7 +17,7 @@ from engine.rendering.remotion_renderer import remotion_project_dir
 from tests.conftest import reset_database
 
 REMOTION_INSTALLED = (remotion_project_dir() / "node_modules" / ".bin" / "remotion").exists()
-BLENDER_READY = blender_available() is not None
+BLENDER_READY = blender_available()
 needs_renderers = pytest.mark.skipif(
     not (REMOTION_INSTALLED and BLENDER_READY),
     reason="Remotion node_modules or Blender binary not available",
