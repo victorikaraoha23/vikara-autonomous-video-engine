@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import pytest
+
+import engine.orchestration.worker as worker_module
+from engine.database.repositories import JobRepository
+from engine.database.session import create_all, get_engine
+from engine.director.providers import ProviderError
+from engine.orchestration.worker import Worker
+from engine.rendering.blender_renderer import blender_available
+from engine.rendering.remotion_renderer import remotion_project_dir
+from tests.conftest import reset_database
+from tests.helpers import FakeProvider, plan_text
+
+REMOTION_INSTALLED = (remotion_project_dir() / "node_modules" / ".bin" / "remotion").exists()
+BLENDER_READY = blender_available() is not None
+needs_renderers = pytest.mark.skipif(
+    not (REMOTION_INSTALLED and BLENDER_READY),
+    reason="Remotion node_modules or Blender binary not available",
+)
+
+
+def _brief_job(job_id: str = "job_directed", **overrides) -> dict:
+    data = dict(
+        id=job_id,
+        status="queued",
+        stage="direct",
+        title="directed test",
+        request={"brief": "A ten-second explainer about time dilation.", "width": 320, "height": 568, "fps": 30},
+        scenes=[],
+        spec=None,
+    )
+    data.update(overrides)
+    return data
+
+
+@pytest.fixture()
+def worker() -> Worker:
+    reset_database()
+    create_all(get_engine())
+    return Worker(worker_id="director-test-worker")
+
+
+def test_brief_job_without_provider_fails_permanently(worker: Worker):
+    repo = JobRepository()
+    repo.create(worker_module.Job(**_brief_job("job_noprovider")))
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed.id)
+    finished = repo.get(claimed.id)
+    assert finished.status == "failed"
+    assert finished.attempts == 1
+    assert "No AI provider configured" in finished.error
+
+
+def test_provider_outage_is_retryable(worker: Worker, monkeypatch):
+    repo = JobRepository()
+    repo.create(worker_module.Job(**_brief_job("job_outage", max_attempts=2)))
+    monkeypatch.setattr(
+        worker_module, "build_provider",
+        lambda settings: FakeProvider([ProviderError("provider down")]),
+    )
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed.id)
+    finished = repo.get(claimed.id)
+    assert finished.status == "queued"
+    assert finished.next_attempt_at is not None
+    stages = {s.stage: s.status for s in worker.stages.get_stages(claimed.id)}
+    assert stages.get("direct") == "retrying"
+
+
+def test_invalid_storyboard_fails_without_provider_recall(worker: Worker, monkeypatch):
+    repo = JobRepository()
+    repo.create(worker_module.Job(**_brief_job("job_badspec")))
+    provider = FakeProvider(["garbage output", "still garbage"])
+    monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed.id)
+    finished = repo.get(claimed.id)
+    assert finished.status == "failed"
+    assert finished.attempts == 1
+    assert "invalid storyboard" in finished.error
+    assert len(provider.calls) == 2
+
+
+@needs_renderers
+def test_directed_brief_job_renders(worker: Worker, monkeypatch):
+    repo = JobRepository()
+    repo.create(worker_module.Job(**_brief_job("job_render_directed")))
+    provider = FakeProvider([plan_text()])
+    monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed.id)
+    finished = repo.get(claimed.id)
+    assert finished.status == "completed"
+    assert finished.spec is not None
+    assert finished.scenes == ["scene_001", "scene_002"]
+    stages = {s.stage: s.status for s in worker.stages.get_stages(claimed.id)}
+    assert stages == {"direct": "completed", "render": "completed"}
+    events = [event.event for event in repo.get_events(claimed.id)]
+    assert "storyboard_validated" in events
+
+
+@needs_renderers
+def test_directed_retry_reuses_validated_spec_without_provider_call(worker: Worker, monkeypatch):
+    repo = JobRepository()
+    repo.create(worker_module.Job(**_brief_job("job_spec_reuse")))
+    provider = FakeProvider([plan_text()])
+    monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed.id)
+    assert repo.get(claimed.id).status == "completed"
+    assert len(provider.calls) == 1
+
+    repo.transition(claimed.id, "queued", stage="direct", error=None)
+    repo.update(claimed.id, claimed_by=None)
+    claimed_again = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed_again.id)
+    finished = repo.get(claimed.id)
+    assert finished.status == "completed"
+    assert len(provider.calls) == 1
+
+
+def test_script_with_use_director_sends_script_to_provider(worker: Worker, monkeypatch):
+    repo = JobRepository()
+    script = "The clock ticks once. Then it ticks again, slower."
+    repo.create(
+        worker_module.Job(
+            **_brief_job(
+                "job_script_directed",
+                request={"script": script, "use_director": True, "width": 320, "height": 568, "fps": 30},
+            )
+        )
+    )
+    provider = FakeProvider(["no valid json here", "still no json"])
+    monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed.id)
+    system, prompt = provider.calls[0]
+    assert script in prompt
+    assert "VERBATIM" in prompt
+    finished = repo.get(claimed.id)
+    assert finished.status == "failed"
+    assert "invalid storyboard" in finished.error

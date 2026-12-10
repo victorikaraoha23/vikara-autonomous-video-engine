@@ -1,0 +1,157 @@
+"""Prompt construction for the AI director.
+
+Prompts state the exact JSON contract the director must return. The contract
+mirrors the Pydantic schemas; anything outside it is rejected during
+validation, so the model can never introduce executable behaviour.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+JSON_CONTRACT = """\
+Return ONLY one JSON object, no prose and no markdown fences, with exactly this shape:
+
+{
+  "title": "short video title, max 120 characters",
+  "brief": "one-paragraph creative brief, max 2000 characters",
+  "audience": "target audience and intended outcome, max 500 characters",
+  "narration_script": "the full narration text, max 12000 characters",
+  "spec": {
+    "spec_version": "1",
+    "title": "video title, max 200 characters",
+    "width": <even integer, 64-4096>,
+    "height": <even integer, 64-4096>,
+    "fps": <one of 24, 25, 30, 60>,
+    "scenes": [
+      {
+        "type": "remotion_typography",
+        "scene_id": "scene_001",
+        "duration_seconds": <float, >0 and <=60>,
+        "title": "on-screen text, 1-300 characters",
+        "subtitle": "optional on-screen subtitle, max 300 characters",
+        "background": "dark" | "light" | "gradient",
+        "animation": "fade_up" | "typewriter" | "zoom"
+      },
+      {
+        "type": "blender_3d",
+        "scene_id": "scene_002",
+        "duration_seconds": <float, >0 and <=60>,
+        "template": "abstract_object_animation",
+        "visual_goal": "what the 3D scene should convey, 3-500 characters",
+        "background_color": "#101014",
+        "objects": [
+          {
+            "asset_id": "lowercase_or_underscore_id",
+            "geometry": "torus_knot" | "icosphere" | "cube" | "cylinder",
+            "position": [0.0, 0.0, 0.0],
+            "scale": <float, >0 and <=100>,
+            "color": "#df1377",
+            "spin": "none" | "clockwise" | "counter_clockwise"
+          }
+        ],
+        "camera": {
+          "movement": "static" | "dolly_in" | "orbit",
+          "start_distance": <float, >0 and <=100>,
+          "end_distance": <float, >0 and <=100>
+        },
+        "lighting": {
+          "preset": "studio_soft" | "cinematic_dark" | "bright_ambient",
+          "key_light_energy": <float, >0 and <=100000>
+        },
+        "render": {
+          "engine": "CYCLES" | "BLENDER_WORKBENCH",
+          "samples": <integer, 1-4096>
+        }
+      }
+    ]
+  }
+}
+
+Hard constraints:
+- scene_id must match scene_001, scene_002, ... sequentially and uniquely.
+- width and height must be EVEN integers between 64 and 4096.
+- fps must be exactly one of 24, 25, 30, 60.
+- 1 to 12 scenes total; sum of duration_seconds should match the target length.
+- Each blender_3d scene needs 1 to 10 objects.
+- dolly_in requires end_distance < start_distance; orbit requires them equal.
+- Choose scene types deliberately: titles, text, diagrams -> remotion_typography;
+  floating objects, cinematic 3D moments -> blender_3d. Do not force every
+  scene through 3D."""
+
+
+@dataclass
+class PromptContext:
+    width: int = 1920
+    height: int = 1080
+    fps: int = 30
+    target_seconds: float = 30.0
+    tone: str = ""
+
+
+SYSTEM_PROMPT = """\
+You are the AI director of an autonomous video-production engine. You turn a
+brief or a script into a structured storyboard that a deterministic rendering
+system executes. You never invent scene types, fields, or code; you fill the
+given JSON contract exactly. Prefer simple, reliable scenes over ambitious
+ones you cannot fully specify."""
+
+
+def brief_plan_prompt(brief: str, context: PromptContext) -> str:
+    tone = f"\n- Tone: {context.tone}" if context.tone else ""
+    return f"""\
+Create a storyboard from this creative brief.
+
+Brief: {brief}
+
+Delivery targets:
+- Resolution: {context.width}x{context.height}
+- Frame rate: {context.fps} fps
+- Target length: about {context.target_seconds:.0f} seconds
+- Tone: {tone or "clear and engaging"}
+
+{JSON_CONTRACT}"""
+
+
+def script_plan_prompt(script: str, context: PromptContext) -> str:
+    return f"""\
+Create a storyboard from this narration script. The author's wording is
+approved: preserve it VERBATIM as "narration_script" and use its sentences
+(or close excerpts) as the on-screen "title" text of typography scenes. Do not
+rewrite the story; only split it into scenes, assign durations, and choose
+visual treatments.
+
+Script:
+{script}
+
+Delivery targets:
+- Resolution: {context.width}x{context.height}
+- Frame rate: {context.fps} fps
+- Target length: about {context.target_seconds:.0f} seconds
+
+{JSON_CONTRACT}"""
+
+
+def revision_plan_prompt(previous_spec: dict, findings: list[str]) -> str:
+    findings_text = "\n".join(f"- {finding}" for finding in findings)
+    return f"""\
+Revise an existing storyboard. Change ONLY what the findings require; keep
+every other scene, duration, and setting identical.
+
+QA findings:
+{findings_text}
+
+Previous spec:
+{json.dumps(previous_spec, indent=2)}
+
+Return the FULL corrected plan object (same JSON contract as before, including
+title, brief, audience, narration_script, and spec)."""
+
+
+def repair_suffix(errors_text: str) -> str:
+    return (
+        "\n\nYour previous response was invalid. Fix the following problems and "
+        "return the corrected JSON object only:\n"
+        f"{errors_text}"
+    )

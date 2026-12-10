@@ -14,6 +14,8 @@ from engine.database.repositories import (
     JobSceneRepository,
     JobStageRepository,
 )
+from engine.director.director import Director, DirectorOptions
+from engine.director.providers import build_provider
 from engine.orchestration import queue
 from engine.orchestration.retry import (
     PermanentJobError,
@@ -134,8 +136,11 @@ class Worker:
         )
         heartbeat.start()
         try:
+            request = job.request or {}
             if job.spec:
                 self._execute_spec_job(job)
+            elif request.get("brief") or request.get("use_director"):
+                self._execute_directed_job(job)
             else:
                 self._execute_script_job(job)
         except JobCancelled as exc:
@@ -158,7 +163,56 @@ class Worker:
         except Exception as exc:
             raise PermanentJobError(f"Invalid video spec: {exc}") from exc
         self.stages.mark_completed(job.id, "validate")
+        self._render_and_complete(job, spec)
 
+    def _execute_directed_job(self, job: Job) -> None:
+        self.stages.upsert_started(job.id, "direct")
+        if job.spec:
+            self.stages.mark_completed(job.id, "direct")
+            spec = VideoSpec.model_validate(job.spec)
+        else:
+            provider = build_provider(self.settings)
+            if provider is None:
+                raise PermanentJobError(
+                    "No AI provider configured for brief jobs; set "
+                    "VIKARA_DIRECTOR_PROVIDER (or submit a 'spec' directly)"
+                )
+            director = Director(
+                provider, repair_attempts=self.settings.director_repair_attempts
+            )
+            request = job.request or {}
+            options = DirectorOptions(
+                width=request.get("width", 1920),
+                height=request.get("height", 1080),
+                fps=request.get("fps", 30),
+            )
+            brief = request.get("brief")
+            if brief:
+                plan, response = director.plan_from_brief(brief, options)
+            else:
+                plan, response = director.plan_from_script(request["script"], options)
+            self.jobs.update(
+                job.id,
+                spec=plan.spec.model_dump(),
+                title=plan.title[:200],
+                scenes=[scene.scene_id for scene in plan.spec.scenes],
+            )
+            self.jobs.add_event(
+                job.id,
+                "storyboard_validated",
+                stage="direct",
+                detail={
+                    "provider": response.provider,
+                    "model": response.model,
+                    "scene_count": len(plan.spec.scenes),
+                    "usage": response.usage,
+                },
+            )
+            self.stages.mark_completed(job.id, "direct")
+            spec = plan.spec
+        self._render_and_complete(job, spec)
+
+    def _render_and_complete(self, job: Job, spec: VideoSpec) -> None:
         self.stages.upsert_started(job.id, "render")
         result = render_video_spec(
             spec, job_dir(job.id), checkpoint=DbCheckpoint(job.id, self)
@@ -193,9 +247,10 @@ class Worker:
 
     def _handle_failure(self, job: Job, exc: Exception) -> None:
         job_id = job.id
+        stage = job.stage or "render"
         retry = should_retry(job.attempts, job.max_attempts, exc)
         if retry:
-            self.stages.mark_failed(job_id, "render", str(exc), retrying=True)
+            self.stages.mark_failed(job_id, stage, str(exc), retrying=True)
             self.jobs.transition(
                 job_id, "queued", stage="render", error=str(exc),
                 claimed_by=None, heartbeat_at=None,
@@ -210,7 +265,7 @@ class Worker:
                 },
             )
         else:
-            self.stages.mark_failed(job_id, "render", str(exc), retrying=False)
+            self.stages.mark_failed(job_id, stage, str(exc), retrying=False)
             self.jobs.transition(job_id, "failed", stage="render", error=str(exc))
             self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
             logger.error(
