@@ -156,7 +156,8 @@ def configure_render(scene_spec: dict) -> None:
     sc.cycles.device = "CPU"
     sc.cycles.samples = render_settings["samples"]
     # Denoising is optional in Blender builds compiled without OpenImageDenoise.
-    sc.cycles.use_denoising = hasattr(sc.cycles, "denoiser")
+    # Keep the render portable across Blender builds with different denoiser support.
+    sc.cycles.use_denoising = False
     sc.render.threads_mode = "AUTO"
 
 
