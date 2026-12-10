@@ -124,6 +124,7 @@ def render_video_spec(
             "fps": probed.fps,
             "video_codec": probed.video_codec,
             "has_audio": probed.has_audio,
+            "pix_fmt": probed.pix_fmt,
         },
         "scenes": scene_outputs,
     }
