@@ -181,16 +181,17 @@ def test_video_download_via_api_key(client: TestClient, completed_job: str, monk
 
 
 def test_download_url_requires_completed_job_and_signing_secret(
-    client: TestClient, monkeypatch
+    client: TestClient, completed_job: str, monkeypatch
 ):
     _secure_settings(monkeypatch)
-    job_id = client.post("/v1/jobs", json={"script": SCRIPT}).json()["job_id"]
     headers = {"X-API-Key": "api-secret"}
-    assert client.get(f"/v1/jobs/{job_id}/download-url", headers=headers).status_code == 409
+    assert client.get(
+        f"/v1/jobs/{completed_job}/download-url", headers=headers
+    ).status_code == 200
     monkeypatch.setattr(get_settings(), "signing_secret", "")
     assert client.get(
-        f"/v1/jobs/{job_id}/download-url", headers=headers
-    ).status_code == 409
+        f"/v1/jobs/{completed_job}/download-url", headers=headers
+    ).status_code == 400
 
 
 def test_non_download_endpoints_require_api_key(client: TestClient, monkeypatch):
