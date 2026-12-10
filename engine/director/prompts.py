@@ -210,6 +210,40 @@ title, brief, audience, narration_script, content_understanding, narrative,
 beats, and spec)."""
 
 
+def revision_scene_prompt(
+    scene_dict: dict,
+    findings: list[str],
+    scene_id: str,
+    width: int,
+    height: int,
+    fps: int,
+) -> str:
+    findings_text = "\n".join(f"- {finding}" for finding in findings)
+    return f"""\
+Repair ONE scene of an existing storyboard. QA flagged only this scene; every
+other scene in the video stays exactly as it is.
+
+Delivery: {width}x{height} @ {fps} fps.
+
+Scene to repair (current JSON):
+{json.dumps(scene_dict, indent=2)}
+
+QA findings for this scene:
+{findings_text}
+
+Rules:
+- Keep "scene_id" exactly "{scene_id}".
+- Keep "duration_seconds" within one second of the original.
+- Keep the same "type" unless a different family clearly serves the intent better.
+- Preserve the existing "transition_in" and "transition_out" values.
+- Fix only what the findings require; do not redesign the scene.
+
+{FAMILY_CONTRACT}
+
+Return ONLY the corrected single scene JSON object — no prose, no markdown
+fences, no enclosing array."""
+
+
 def repair_suffix(errors_text: str) -> str:
     return (
         "\n\nYour previous response was invalid. Fix the following problems and "

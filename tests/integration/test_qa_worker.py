@@ -68,14 +68,26 @@ def _revised_plan_text() -> str:
     return json.dumps(plan)
 
 
-def _verdict(passed: bool) -> str:
+def _verdict(passed: bool, scene_id: str | None = "scene_001") -> str:
     return json.dumps(
         {
             "passed": passed,
             "summary": "fine" if passed else "weak opening",
             "findings": [] if passed else [
-                {"scene_id": "scene_001", "severity": "major", "issue": "Opening lacks contrast"}
+                {"scene_id": scene_id, "severity": "major", "issue": "Opening lacks contrast"}
             ],
+        }
+    )
+
+
+def _repaired_scene_text() -> str:
+    return json.dumps(
+        {
+            "type": "remotion_typography",
+            "scene_id": "scene_001",
+            "duration_seconds": 1.0,
+            "title": "Repaired opening.",
+            "background": "light",
         }
     )
 
@@ -114,10 +126,10 @@ def test_worker_runs_technical_qa_and_completes(worker: Worker):
 
 
 @needs_remotion
-def test_creative_failure_triggers_bounded_revision(worker: Worker, monkeypatch):
+def test_scene_finding_triggers_targeted_scene_repair(worker: Worker, monkeypatch):
     provider = FakeProvider([
-        _verdict(False),
-        _revised_plan_text(),
+        _verdict(False, "scene_001"),
+        _repaired_scene_text(),
         _verdict(True),
     ])
     monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
@@ -130,13 +142,16 @@ def test_creative_failure_triggers_bounded_revision(worker: Worker, monkeypatch)
 
     finished = repo.get(claimed.id)
     assert finished.status == "completed", finished.error
-    assert finished.spec["title"] == "Revised"
-    assert len(finished.spec["scenes"]) == 2
+    assert len(finished.spec["scenes"]) == 1
+    assert finished.spec["scenes"][0]["title"] == "Repaired opening."
     events = [event.event for event in repo.get_events(claimed.id)]
-    assert "qa_revision_planned" in events
+    assert "qa_revision_attempt" in events
     assert "qa_completed" in events
 
     output_dir = Path(job_dir(claimed.id))
+    log = json.loads((output_dir / "qa" / "revisions.json").read_text())
+    assert log[0]["action"] == "scene_repair"
+    assert log[0]["scenes_changed"] == ["scene_001"]
     creative = json.loads((output_dir / "qa" / "creative_report.json").read_text())
     assert creative["passed"] is True
 
@@ -144,7 +159,35 @@ def test_creative_failure_triggers_bounded_revision(worker: Worker, monkeypatch)
         s["scene_id"]
         for s in json.loads((output_dir / "manifest.json").read_text())["timeline"]["scenes"]
     ]
-    assert rendered_ids == ["scene_001", "scene_002"]
+    assert rendered_ids == ["scene_001"]
+
+
+@needs_remotion
+def test_global_finding_triggers_full_replan(worker: Worker, monkeypatch):
+    provider = FakeProvider([
+        _verdict(False, None),
+        _revised_plan_text(),
+        _verdict(True, None),
+    ])
+    monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
+    monkeypatch.setattr(worker.settings, "qa_creative_review", True)
+
+    repo = JobRepository()
+    repo.create(_spec_job("job_qa2b"))
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed.id)
+
+    finished = repo.get(claimed.id)
+    assert finished.status == "completed", finished.error
+    assert finished.spec["title"] == "Revised"
+    assert len(finished.spec["scenes"]) == 2
+    events = [event.event for event in repo.get_events(claimed.id)]
+    assert "qa_revision_attempt" in events
+    assert "qa_completed" in events
+
+    output_dir = Path(job_dir(claimed.id))
+    log = json.loads((output_dir / "qa" / "revisions.json").read_text())
+    assert log[0]["action"] == "full_replan"
 
 
 @needs_remotion
@@ -166,5 +209,8 @@ def test_revision_budget_exhausted_completes_with_review_flag(worker: Worker, mo
     ]
     qa_events = [detail for name, detail in events if name == "qa_completed"]
     assert qa_events and qa_events[-1]["needs_human_review"] is True
-    revisions = [detail for name, detail in events if name == "qa_revision_planned"]
-    assert revisions == []
+    assert "qa_human_review_required" in [name for name, _ in events]
+    output_dir = Path(job_dir(claimed.id))
+    log = json.loads((output_dir / "qa" / "revisions.json").read_text())
+    assert log[0]["action"] == "human_review"
+    assert log[0]["outcome"] == "human_review"

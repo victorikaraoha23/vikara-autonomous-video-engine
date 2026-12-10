@@ -25,6 +25,14 @@ from engine.database.repositories import (
 from engine.delivery.webhooks import schedule_callback
 from engine.director.director import Director, DirectorOptions
 from engine.director.providers import build_provider
+from engine.director.revision import (
+    RepairAction,
+    RevisionAttempt,
+    classify_findings,
+    load_revision_log,
+    next_revision_action,
+    write_revision_log,
+)
 from engine.orchestration.retry import (
     PermanentJobError,
     next_attempt_at,
@@ -415,32 +423,96 @@ class Worker:
             creative_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
         findings = [f.issue for f in review.findings] if review is not None else []
-        if review is not None and not review.passed and qa_budget > 0 and findings:
-            director = Director(
-                provider, repair_attempts=self.settings.director_repair_attempts
-            )
-            plan, revision_response = director.plan_revision(spec, findings)
-            self.jobs.update(
-                job.id,
-                spec=plan.spec.model_dump(),
-                scenes=[scene.scene_id for scene in plan.spec.scenes],
-            )
-            self.jobs.add_event(
-                job.id, "qa_revision_planned", stage="qa",
-                detail={
-                    "findings": findings[:10],
-                    "usage": revision_response.usage,
-                },
-            )
-            self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
-            logger.info(
-                "Creative QA failed; rebuilding with targeted revision",
-                extra={"extra": {"job_id": job.id, "findings": len(findings)}},
-            )
-            self._render_and_complete(job, plan.spec, qa_budget=qa_budget - 1)
-            return
-
         needs_human_review = review is not None and not review.passed
+        if review is not None and not review.passed and findings:
+            triage = classify_findings(review.findings, spec)
+            action = next_revision_action(triage)
+            if qa_budget <= 0:
+                action = RepairAction.HUMAN_REVIEW
+            revision_log = load_revision_log(qa_dir)
+            attempt_number = len(revision_log) + 1
+
+            def record_attempt(attempt: RevisionAttempt) -> None:
+                revision_log.append(attempt)
+                write_revision_log(qa_dir, revision_log)
+                self.jobs.add_event(
+                    job.id, "qa_revision_attempt", stage="qa",
+                    detail=attempt.model_dump(mode="json"),
+                )
+
+            if action is RepairAction.HUMAN_REVIEW:
+                record_attempt(RevisionAttempt(
+                    attempt=attempt_number,
+                    action=action,
+                    findings_considered=len(findings),
+                    issues=findings[:10],
+                    outcome="human_review" if qa_budget <= 0 else "no_auto_action",
+                ))
+                self.jobs.add_event(
+                    job.id, "qa_human_review_required", stage="qa",
+                    detail={"findings": findings[:10], "budget_left": qa_budget},
+                )
+            elif action is RepairAction.SCENE_REPAIR:
+                director = Director(
+                    provider, repair_attempts=self.settings.director_repair_attempts
+                )
+                repaired_spec, changed, repair_failures, revision_response = (
+                    director.repair_scenes(spec, triage.scene_targets)
+                )
+                record_attempt(RevisionAttempt(
+                    attempt=attempt_number,
+                    action=action,
+                    findings_considered=len(findings),
+                    issues=findings[:10],
+                    scene_ids=sorted(triage.scene_targets),
+                    scenes_changed=changed,
+                    repair_failures=repair_failures,
+                    outcome="revised" if changed else "repair_failed",
+                    usage=revision_response.usage if revision_response else {},
+                ))
+                if changed:
+                    self.jobs.update(
+                        job.id,
+                        spec=repaired_spec.model_dump(),
+                        scenes=[scene.scene_id for scene in repaired_spec.scenes],
+                    )
+                    self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
+                    logger.info(
+                        "Creative QA failed; repairing flagged scenes in place",
+                        extra={"extra": {
+                            "job_id": job.id,
+                            "scenes": changed,
+                            "repair_failures": len(repair_failures),
+                        }},
+                    )
+                    self._render_and_complete(job, repaired_spec, qa_budget=qa_budget - 1)
+                    return
+            else:
+                director = Director(
+                    provider, repair_attempts=self.settings.director_repair_attempts
+                )
+                plan, revision_response = director.plan_revision(spec, findings)
+                self.jobs.update(
+                    job.id,
+                    spec=plan.spec.model_dump(),
+                    scenes=[scene.scene_id for scene in plan.spec.scenes],
+                )
+                record_attempt(RevisionAttempt(
+                    attempt=attempt_number,
+                    action=action,
+                    findings_considered=len(findings),
+                    issues=findings[:10],
+                    outcome="revised",
+                    usage=revision_response.usage,
+                ))
+                self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
+                logger.info(
+                    "Creative QA failed; rebuilding with full replan",
+                    extra={"extra": {"job_id": job.id, "findings": len(findings)}},
+                )
+                self._render_and_complete(job, plan.spec, qa_budget=qa_budget - 1)
+                return
+
         self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
         self.jobs.add_event(
             job.id, "qa_completed", stage="qa",
