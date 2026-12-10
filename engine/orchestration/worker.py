@@ -19,7 +19,9 @@ from engine.database.repositories import (
     JobRepository,
     JobSceneRepository,
     JobStageRepository,
+    WebhookDeliveryRepository,
 )
+from engine.delivery.webhooks import schedule_callback
 from engine.director.director import Director, DirectorOptions
 from engine.director.providers import build_provider
 from engine.orchestration import queue
@@ -72,10 +74,12 @@ class Worker:
         self.jobs = JobRepository()
         self.stages = JobStageRepository()
         self.scenes = JobSceneRepository()
+        self.webhooks = WebhookDeliveryRepository()
         self._stop = threading.Event()
         self._inflight = 0
         self._lock = threading.Lock()
         self._pool: ThreadPoolExecutor | None = None
+        self._dispatcher_thread: threading.Thread | None = None
 
     def stop(self) -> None:
         self._stop.set()
@@ -91,6 +95,10 @@ class Worker:
             },
         )
         self._pool = ThreadPoolExecutor(max_workers=self.settings.worker_max_concurrent)
+        self._dispatcher_thread = threading.Thread(
+            target=self._run_dispatcher, name="webhook-dispatcher", daemon=True
+        )
+        self._dispatcher_thread.start()
         try:
             while not self._stop.is_set():
                 self.recover_stale_jobs()
@@ -100,6 +108,23 @@ class Worker:
         finally:
             self._pool.shutdown(wait=True)
             logger.info("Worker stopped", extra={"extra": {"worker": self.worker_id}})
+
+    def _run_dispatcher(self) -> None:
+        from engine.delivery.webhooks import WebhookDispatcher
+
+        dispatcher = WebhookDispatcher(
+            self.webhooks,
+            secret=self.settings.signing_secret,
+            timeout_seconds=self.settings.webhook_timeout_seconds,
+            max_attempts=self.settings.webhook_max_attempts,
+            poll_interval_seconds=self.settings.webhook_poll_interval_seconds,
+        )
+        while not self._stop.is_set():
+            try:
+                dispatcher.run_once()
+            except Exception:
+                logger.exception("Webhook dispatcher crashed")
+            self._stop.wait(self.settings.webhook_poll_interval_seconds)
 
     def recover_stale_jobs(self) -> list[str]:
         requeued = self.jobs.requeue_stale_jobs()
@@ -379,6 +404,9 @@ class Worker:
             renderer_version=result["renderer_version"],
             error=None,
         )
+        refreshed = self.jobs.get(job.id)
+        if refreshed is not None:
+            self._schedule_callback(refreshed, "completed")
         logger.info("Job rendered", extra={"job_id": job.id, "event": "render_completed"})
 
     def _execute_script_job(self, job: Job) -> None:
@@ -391,12 +419,41 @@ class Worker:
             output_file=str(output_path),
             error=None,
         )
+        refreshed = self.jobs.get(job.id)
+        if refreshed is not None:
+            self._schedule_callback(refreshed, "completed")
         logger.info("Job rendered", extra={"job_id": job.id, "event": "render_completed"})
 
     def _finish_cancelled(self, job_id: str, detail: str) -> None:
         self.jobs.transition(job_id, "cancelled", stage="render", error=detail)
+        job = self.jobs.get(job_id)
+        if job is not None:
+            self._schedule_callback(job, "cancelled", error=detail)
         self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
         logger.info("Job cancelled", extra={"job_id": job_id, "event": "job_cancelled"})
+
+    def _schedule_callback(self, job: Job, status: str, error: str | None = None) -> None:
+        """Persist a terminal-state callback for independent webhook delivery."""
+        url = (job.request or {}).get("callback_url")
+        if not url:
+            return
+        payload = {
+            "job_id": job.id,
+            "status": status,
+            "title": job.title,
+            "error": error,
+            "output_checksum": job.output_checksum,
+            "video_url": f"/v1/jobs/{job.id}/video" if status == "completed" else None,
+            "result_url": f"/v1/jobs/{job.id}/result",
+        }
+        schedule_callback(
+            self.webhooks,
+            job.id,
+            url,
+            payload,
+            max_attempts=self.settings.webhook_max_attempts,
+            allow_private_networks=self.settings.webhook_allow_private_networks,
+        )
 
     def _handle_failure(self, job: Job, exc: Exception) -> None:
         job_id = job.id
@@ -421,6 +478,7 @@ class Worker:
             self.stages.mark_failed(job_id, stage, str(exc), retrying=False)
             self.jobs.transition(job_id, "failed", stage="render", error=str(exc))
             self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
+            self._schedule_callback(job, "failed", error=str(exc))
             logger.error(
                 "Job failed permanently",
                 extra={

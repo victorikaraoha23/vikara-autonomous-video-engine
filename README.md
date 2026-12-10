@@ -6,7 +6,7 @@ deterministic scene code renders, automated QA evaluates, orchestration manages 
 
 See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
 
-## Status: Phase 7 — QA and revision
+## Status: Phase 8 — n8n integration
 
 - **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
   event history. SQLite fallback for local development.
@@ -47,9 +47,15 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture an
   director provider to return a structured verdict; concrete findings feed a bounded
   targeted-revision loop (validated re-plan → re-render only what changed). Jobs the
   system cannot confidently approve are flagged for human review, never looped forever.
+- **n8n integration**: every terminal job state fires a signed webhook callback
+  (HMAC-SHA256 over the body, `X-Vikara-Signature`) that n8n can authenticate.
+  Callbacks are persisted and delivered by an independent dispatcher with bounded
+  retries and exponential backoff — a slow n8n endpoint never delays a render.
+  Callback URLs are SSRF-validated before use, and the completed video is fetched
+  through a short-lived signed download URL (or the API key), never pushed as a
+  payload.
 
-Next phases: n8n integration (Phase 8), Modal deployment (Phase 9), hardening
-(Phase 10).
+Next phases: Modal deployment (Phase 9), hardening (Phase 10).
 
 ## Requirements
 
@@ -115,8 +121,10 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8000/v1/jobs -ContentType '
 
 Poll `GET /v1/jobs/{job_id}`, then download `GET /v1/jobs/{job_id}/video` when completed.
 Other endpoints: `/v1/jobs/{id}/events`, `/v1/jobs/{id}/stages`, `/v1/jobs/{id}/cancel`,
-`/v1/jobs/{id}/retry`, `/v1/jobs/{id}/result`, `/v1/health`, and `/v1/ready`. The legacy
-`/jobs` and `/health` paths from the original prototype still work.
+`/v1/jobs/{id}/retry`, `/v1/jobs/{id}/result`, `/v1/jobs/{id}/download-url`, `/v1/health`,
+and `/v1/ready`. The legacy `/jobs` and `/health` paths from the original prototype still
+work. Add `callback_url` to the job payload to receive a signed webhook when the job
+finishes; set `VIKARA_SIGNING_SECRET` to enable signatures and signed download URLs.
 
 ### Run with Docker Compose (PostgreSQL + Redis)
 
@@ -139,14 +147,16 @@ alembic upgrade head        # apply migrations to a fresh database
 
 ## Limitations
 
-Before production: object storage for artifacts, secured callbacks to n8n, AI-generated
-*visual* assets beyond simple imagery (image generation requires configuring an
-OpenAI-compatible images provider; procedural geometry/gradients are always available),
-AI-generated video footage, and multimodal (image-based) creative review — the current
-creative QA reviews the production plan and narration as text. Narration requires
-configuring an OpenAI-compatible TTS provider; without one, narration segments are
-recorded as skipped in the audio manifest and videos ship with the procedural music
-bed only.
+Before production: object storage for artifacts (renders live on the local disk of
+the api/worker containers), AI-generated *visual* assets beyond simple imagery (image
+generation requires configuring an OpenAI-compatible images provider; procedural
+geometry/gradients are always available), AI-generated video footage, and multimodal
+(image-based) creative review — the current creative QA reviews the production plan
+and narration as text. Narration requires configuring an OpenAI-compatible TTS
+provider; without one, narration segments are recorded as skipped in the audio
+manifest and videos ship with the procedural music bed only. Webhook callbacks and
+signed download URLs require setting `VIKARA_SIGNING_SECRET`; without it, callbacks
+are delivered unsigned and the download-url endpoint returns 400.
 
 Remotion has its own licensing terms. Verify the current licence and commercial eligibility
 before monetised/commercial use.
