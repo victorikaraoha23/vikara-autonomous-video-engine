@@ -1,11 +1,20 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import uuid
 
 from sqlalchemy import select, update
 
 from engine.config import get_settings
-from engine.database.models import Asset, Job, JobEvent, JobScene, JobStage, utcnow
+from engine.database.models import (
+    Asset,
+    Job,
+    JobEvent,
+    JobScene,
+    JobStage,
+    WebhookDelivery,
+    utcnow,
+)
 from engine.database.session import session_scope
 
 
@@ -360,5 +369,98 @@ class AssetRepository:
                     .order_by(Asset.created_at.desc())
                     .limit(limit)
                     .offset(offset)
+                )
+            )
+
+
+class WebhookDeliveryRepository:
+    def create(self, job_id: str, url: str, payload: dict, max_attempts: int) -> WebhookDelivery:
+        delivery = WebhookDelivery(
+            id=f"whd_{uuid.uuid4().hex[:16]}",
+            job_id=job_id,
+            url=url,
+            payload=payload,
+            status="pending",
+            max_attempts=max_attempts,
+            next_attempt_at=utcnow(),
+        )
+        with session_scope() as session:
+            session.add(delivery)
+            session.flush()
+            session.refresh(delivery)
+            return delivery
+
+    def get(self, delivery_id: str) -> WebhookDelivery | None:
+        with session_scope() as session:
+            return session.get(WebhookDelivery, delivery_id)
+
+    def get_due(self, limit: int = 20) -> list[WebhookDelivery]:
+        now = utcnow()
+        with session_scope() as session:
+            return list(
+                session.scalars(
+                    select(WebhookDelivery)
+                    .where(WebhookDelivery.status == "pending")
+                    .where(WebhookDelivery.next_attempt_at <= now)
+                    .order_by(WebhookDelivery.next_attempt_at)
+                    .limit(limit)
+                )
+            )
+
+    def claim(self, delivery_id: str) -> bool:
+        """Atomically move a pending delivery to 'sending'; False if claimed elsewhere."""
+        with session_scope() as session:
+            delivery = session.get(WebhookDelivery, delivery_id)
+            if delivery is None or delivery.status != "pending":
+                return False
+            delivery.status = "sending"
+            session.add(delivery)
+            session.flush()
+            return True
+
+    def mark_delivered(self, delivery_id: str, status_code: int | None) -> None:
+        with session_scope() as session:
+            delivery = session.get(WebhookDelivery, delivery_id)
+            if delivery is None:
+                return
+            delivery.status = "delivered"
+            delivery.last_status_code = status_code
+            delivery.last_error = None
+            delivery.delivered_at = utcnow()
+            session.add(delivery)
+
+    def mark_failed(
+        self,
+        delivery_id: str,
+        attempts: int,
+        error: str | None,
+        status_code: int | None,
+        *,
+        retry_at: float | None = None,
+        exhausted: bool = False,
+    ) -> None:
+        with session_scope() as session:
+            delivery = session.get(WebhookDelivery, delivery_id)
+            if delivery is None:
+                return
+            delivery.attempts = attempts
+            delivery.last_error = error
+            delivery.last_status_code = status_code
+            if exhausted:
+                delivery.status = "failed"
+            else:
+                delivery.status = "pending"
+                delivery.next_attempt_at = datetime.fromtimestamp(
+                    retry_at, tz=timezone.utc
+                )
+            session.add(delivery)
+
+    def list_for_job(self, job_id: str) -> list[WebhookDelivery]:
+        with session_scope() as session:
+            return list(
+                session.scalars(
+                    select(WebhookDelivery)
+                    .where(WebhookDelivery.job_id == job_id)
+                    .order_by(WebhookDelivery.created_at)
                 )
             )

@@ -27,6 +27,11 @@ class CreateJobRequest(BaseModel):
     )
     title: str = Field(default="A short story", max_length=120)
     idempotency_key: str | None = Field(default=None, max_length=128)
+    callback_url: str | None = Field(
+        default=None,
+        max_length=2048,
+        description="HTTPS webhook URL that receives a signed callback on every terminal job state.",
+    )
 
     @model_validator(mode="after")
     def require_single_input(self) -> CreateJobRequest:

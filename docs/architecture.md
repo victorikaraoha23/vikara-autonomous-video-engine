@@ -56,16 +56,19 @@ is append-only.
 
 - `GET /v1/health` — process health
 - `GET /v1/ready` — dependency checks (database)
-- `POST /v1/jobs` — create job (202, returns immediately); honours `idempotency_key`
+- `POST /v1/jobs` — create job (202, returns immediately); honours `idempotency_key`; optional `callback_url` (SSRF-validated) for signed terminal-state callbacks
 - `GET /v1/jobs/{id}` — status and progress
 - `GET /v1/jobs/{id}/events` — stage event history
 - `POST /v1/jobs/{id}/cancel` — cancel a non-terminal job
 - `POST /v1/jobs/{id}/retry` — requeue a failed job
 - `GET /v1/jobs/{id}/result` — final output metadata
-- `GET /v1/jobs/{id}/video` — download the MP4
+- `GET /v1/jobs/{id}/video` — download the MP4 (API key **or** signed token)
+- `GET /v1/jobs/{id}/captions/{srt|vtt}` — captions (API key **or** signed token)
+- `GET /v1/jobs/{id}/download-url` — issue a short-lived signed download URL
 
-When `VIKARA_API_KEY` is set, all `/v1/jobs` endpoints require the `X-API-Key` header. Legacy
-`/jobs` and `/health` paths are preserved for the existing prototype client.
+When `VIKARA_API_KEY` is set, all job-management endpoints require the `X-API-Key` header;
+download endpoints accept the API key or a signed token. Legacy `/jobs` and `/health` paths
+are preserved for the existing prototype client.
 
 ## Security posture (Phase 1)
 
@@ -354,7 +357,7 @@ transient TTS outages, permanent capability errors, per-request include flags, a
 end-to-end worker jobs producing narrated, mixed, muxed MP4s with captions —
 including `has_audio` verification of the final file.
 
-## Phase 7 — Quality assurance and revision (current)
+## Phase 7 — Quality assurance and revision
 
 Phase 7 adds two independent QA systems and the bounded revision loop: a video that
 renders successfully still has to *pass*.
@@ -413,3 +416,69 @@ missing assets, black-frame warnings), creative review against a scripted provid
 and end-to-end worker runs: technical QA artifacts + sampled frames, a creative
 failure triggering a validated targeted revision that actually re-renders the new
 storyboard, and revision-budget exhaustion completing with `needs_human_review`.
+
+## Phase 8 — n8n integration (current)
+
+Phase 8 closes the loop with the orchestrating n8n workflow: signed callbacks on
+every terminal job state, SSRF-guarded callback URLs, and authenticated video
+retrieval via short-lived signed download URLs.
+
+```
+job reaches terminal state (completed | failed | cancelled)
+  └─ worker: schedule_callback → validate URL (SSRF) → persist webhook_deliveries row
+       └─ dispatcher (worker thread + API lifespan thread, independent of rendering)
+            ├─ claim (pending → sending, atomic)
+            ├─ POST signed body (X-Vikara-Signature: sha256=<hex hmac of JSON body>)
+            ├─ 2xx → delivered
+            └─ failure → attempts+1 → retry with backoff (min(60, 2^n) + jitter)
+                 └─ budget exhausted → failed (visible in webhook_deliveries)
+
+n8n download flow:
+  GET /v1/jobs/{id}/download-url (API key) → {url, expires_at}
+  GET {url} → video (signed token OR API key)
+```
+
+Key decisions:
+
+- **Callbacks are decoupled from rendering.** The worker only *schedules* a
+  delivery — a persisted row in `webhook_deliveries` — and returns to the job
+  loop immediately. A separate dispatcher loop (thread in the worker process and
+  in the API lifespan for inline mode) performs the HTTP sends. A slow or down
+  n8n endpoint can never delay or fail a render.
+- **Deliveries retry with bounded backoff.** `min(60, 2^attempts) + jitter`
+  seconds between attempts, capped by `VIKARA_WEBHOOK_MAX_ATTEMPTS`. Claiming is
+  atomic (`pending → sending`), so multiple dispatcher processes can run safely.
+  Every delivery keeps its final status, attempt count, last status code, and
+  last error — the audit trail n8n needs to reconcile missed callbacks. The
+  callback body carries metadata only (job id, status, title, error, checksum,
+  URLs) — never the MP4 payload; n8n pulls the video through the download URL.
+- **Callback URLs are SSRF-validated at schedule time.** Only http(s) with a
+  resolvable hostname is accepted; when `VIKARA_WEBHOOK_ALLOW_PRIVATE_NETWORKS=false`,
+  hosts resolving to private/loopback/link-local/reserved/multicast ranges are
+  rejected before persisting. The default `true` suits Docker Compose deployments
+  where n8n lives on an internal hostname. Invalid URLs submitted with a job are
+  rejected with 422 at job creation; the worker additionally skips (with a
+  warning) any callback whose URL fails validation.
+- **Signatures authenticate both directions.** Webhook bodies are signed with
+  `X-Vikara-Signature: sha256=<hmac_sha256(body, VIKARA_SIGNING_SECRET)>` over the
+  exact JSON bytes (sorted keys), so n8n verifies authenticity and integrity.
+  Download tokens are `{expiry}.{hmac(job_id:expiry)}` — short-lived
+  (`VIKARA_SIGNED_URL_TTL_SECONDS`, default 300), bound to one job, carrying no
+  secrets or job state, verified with constant-time comparison. Download
+  endpoints accept a valid token *or* the API key; when no API key is configured
+  the engine stays open (local dev mode).
+- **`GET /v1/jobs/{id}/download-url`** issues the signed URL for a completed job
+  (409 if not completed, 400 if signing is unconfigured). n8n calls it with its
+  API key, then fetches the returned URL without further credentials.
+
+Configuration: `VIKARA_SIGNING_SECRET`, `VIKARA_SIGNED_URL_TTL_SECONDS`,
+`VIKARA_WEBHOOK_MAX_ATTEMPTS`, `VIKARA_WEBHOOK_TIMEOUT_SECONDS`,
+`VIKARA_WEBHOOK_POLL_INTERVAL_SECONDS`, `VIKARA_WEBHOOK_ALLOW_PRIVATE_NETWORKS`.
+
+Verification (Phase 8): 223 tests passing — token round-trip/expiry/wrong-job/
+tamper rejection, body-signature correctness, SSRF validation (schemes, missing
+hosts, private ranges, unresolvable hosts), signed delivery through a mock
+transport, dispatcher claim/retry/backoff/exhaustion against the real database,
+worker-scheduled callbacks on terminal states, and the API flow: download-url
+issuance, token-authenticated video fetch, 401s without credentials, and 422 on
+unsafe callback URLs.

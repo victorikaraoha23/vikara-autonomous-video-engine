@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 
 from api.app.core.config import get_settings
-from api.app.dependencies.auth import require_api_key
+from api.app.dependencies.auth import require_api_key, verify_download_access
 from api.app.dependencies.db import get_job_repository
 from api.app.schemas.jobs import (
     CreateJobRequest,
@@ -19,11 +20,13 @@ from api.app.schemas.jobs import (
 )
 from engine.database.models import Job
 from engine.database.repositories import JobRepository
+from engine.delivery.signing import create_download_token
+from engine.delivery.webhooks import validate_callback_url
 from engine.orchestration import queue
 from engine.orchestration.state_machine import is_terminal, validate_transition
 from engine.rendering.remotion_renderer import split_script
 
-router = APIRouter(dependencies=[Depends(require_api_key)])
+router = APIRouter()
 
 
 def _spawn_render(job_id: str) -> None:
@@ -45,7 +48,20 @@ def _status_response(job: Job) -> JobStatusResponse:
 
 
 @router.post("/jobs", status_code=202, response_model=CreateJobResponse)
-def create_job(payload: CreateJobRequest, repo: JobRepository = Depends(get_job_repository)):
+def create_job(
+    payload: CreateJobRequest,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(require_api_key),
+):
+    if payload.callback_url is not None:
+        settings = get_settings()
+        try:
+            validate_callback_url(
+                payload.callback_url,
+                allow_private_networks=settings.webhook_allow_private_networks,
+            )
+        except ValueError as exc:
+            raise HTTPException(422, f"Invalid callback_url: {exc}") from exc
     if payload.idempotency_key:
         existing = repo.get_by_idempotency_key(payload.idempotency_key)
         if existing is not None:
@@ -81,7 +97,11 @@ def create_job(payload: CreateJobRequest, repo: JobRepository = Depends(get_job_
 
 
 @router.get("/jobs/{job_id}", response_model=JobStatusResponse)
-def get_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
+def get_job(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(require_api_key),
+):
     job = repo.get(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")
@@ -89,14 +109,22 @@ def get_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
 
 
 @router.get("/jobs/{job_id}/events", response_model=list[JobEventResponse])
-def get_job_events(job_id: str, repo: JobRepository = Depends(get_job_repository)):
+def get_job_events(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(require_api_key),
+):
     if repo.get(job_id) is None:
         raise HTTPException(404, "Job not found")
     return [JobEventResponse(**event.to_dict()) for event in repo.get_events(job_id)]
 
 
 @router.get("/jobs/{job_id}/stages")
-def get_job_stages(job_id: str, repo: JobRepository = Depends(get_job_repository)):
+def get_job_stages(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(require_api_key),
+):
     from engine.database.repositories import JobStageRepository
 
     if repo.get(job_id) is None:
@@ -105,7 +133,11 @@ def get_job_stages(job_id: str, repo: JobRepository = Depends(get_job_repository
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobStatusResponse)
-def cancel_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
+def cancel_job(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(require_api_key),
+):
     job = repo.get(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")
@@ -119,7 +151,11 @@ def cancel_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
 
 
 @router.post("/jobs/{job_id}/retry", response_model=RetryJobResponse)
-def retry_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
+def retry_job(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(require_api_key),
+):
     job = repo.get(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")
@@ -135,7 +171,11 @@ def retry_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
 
 
 @router.get("/jobs/{job_id}/result")
-def get_result(job_id: str, repo: JobRepository = Depends(get_job_repository)):
+def get_result(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(require_api_key),
+):
     job = repo.get(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")
@@ -195,8 +235,35 @@ def get_result(job_id: str, repo: JobRepository = Depends(get_job_repository)):
     return result
 
 
+@router.get("/jobs/{job_id}/download-url")
+def get_download_url(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(require_api_key),
+):
+    job = repo.get(job_id)
+    if job is None:
+        raise HTTPException(404, "Job not found")
+    if job.status != "completed":
+        raise HTTPException(409, "Job is not completed")
+    settings = get_settings()
+    if not settings.signing_secret:
+        raise HTTPException(400, "Signing secret is not configured")
+    token, expires = create_download_token(
+        job_id, settings.signing_secret, settings.signed_url_ttl_seconds
+    )
+    return {
+        "url": f"/v1/jobs/{job_id}/video?token={token}",
+        "expires_at": datetime.fromtimestamp(expires, tz=timezone.utc).isoformat(),
+    }
+
+
 @router.get("/jobs/{job_id}/video")
-def get_video(job_id: str, repo: JobRepository = Depends(get_job_repository)):
+def get_video(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(verify_download_access),
+):
     job = repo.get(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")
@@ -213,6 +280,7 @@ def get_captions(
     job_id: str,
     format: str,
     repo: JobRepository = Depends(get_job_repository),
+    _: None = Depends(verify_download_access),
 ):
     if format not in ("srt", "vtt"):
         raise HTTPException(404, "Unknown caption format")

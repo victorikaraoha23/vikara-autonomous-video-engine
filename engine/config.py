@@ -78,6 +78,20 @@ class Settings(BaseSettings):
     )
     qa_max_sample_frames: int = Field(default=12, ge=1, le=60)
 
+    signing_secret: str = Field(
+        default="",
+        description="HMAC secret for signed download URLs and webhook signatures.",
+    )
+    signed_url_ttl_seconds: int = Field(default=300, ge=10, le=86400)
+
+    webhook_max_attempts: int = Field(default=5, ge=1, le=20)
+    webhook_timeout_seconds: float = Field(default=10.0, ge=1)
+    webhook_poll_interval_seconds: float = Field(default=5.0, ge=0.5)
+    webhook_allow_private_networks: bool = Field(
+        default=True,
+        description="Allow callbacks to private/loopback addresses (Compose deployments).",
+    )
+
     api_key: str | None = Field(
         default=None,
         description="When set, mutating endpoints require X-API-Key.",
