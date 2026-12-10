@@ -201,7 +201,7 @@ class Worker:
             heartbeat.join(timeout=1)
 
     def _heartbeat_loop(self, job_id: str, hb_stop: threading.Event) -> None:
-        while not hb_stop.is_set() and not self._stop.is_set():
+        while not hb_stop.is_set():
             try:
                 self.jobs.heartbeat(job_id, self.worker_id)
             except Exception:
