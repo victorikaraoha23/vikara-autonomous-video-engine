@@ -76,7 +76,7 @@ def create_job(
         idempotency_key=payload.idempotency_key,
         status="queued",
         stage="direct" if directed else "render",
-        title=payload.title,
+        title=payload.title or (payload.spec.title if payload.spec else "OpenMontage job"),
         request=payload.model_dump(),
         spec=payload.spec.model_dump() if payload.spec else None,
         scenes=[],
