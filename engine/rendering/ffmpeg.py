@@ -19,6 +19,7 @@ class ProbeResult:
     video_codec: str | None
     audio_codec: str | None
     has_audio: bool
+    pix_fmt: str | None = None
 
 
 def _tool_paths() -> tuple[str, str]:
@@ -54,7 +55,7 @@ def probe(path: Path) -> ProbeResult:
     result = subprocess.run(
         [
             ffprobe, "-v", "error",
-            "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate",
+            "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,pix_fmt",
             "-show_entries", "format=duration",
             "-of", "json", str(path),
         ],
@@ -78,6 +79,7 @@ def probe(path: Path) -> ProbeResult:
         video_codec=video.get("codec_name"),
         audio_codec=audio.get("codec_name") if audio else None,
         has_audio=audio is not None,
+        pix_fmt=video.get("pix_fmt"),
     )
 
 
@@ -96,7 +98,7 @@ def normalise_clip(
                    "format=yuv420p",
             "-an",
             "-c:v", "libx264", "-preset", "slow", "-crf", "17",
-            "-profile:v", "high", "-level", "4.0",
+            "-profile:v", "high", "-level", "4.1",
             str(output_path),
         ],
         capture_output=True, text=True, timeout=1800,

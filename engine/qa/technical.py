@@ -102,6 +102,11 @@ def run_technical_qa(
         probed.video_codec == "h264" and final_path.suffix == ".mp4",
         f"codec {probed.video_codec}, container {final_path.suffix}",
     )
+    check(
+        "pixel_format",
+        probed.pix_fmt == "yuv420p",
+        f"pixel format {probed.pix_fmt or 'unknown'} (required: yuv420p, 8-bit 4:2:0)",
+    )
 
     audio_manifest = audio_manifest or {}
     audio_expected = bool(audio_manifest.get("audio_present"))
