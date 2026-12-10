@@ -31,6 +31,7 @@ COPY requirements-worker.txt ./requirements-worker.txt
 RUN pip install --no-cache-dir -r requirements-worker.txt
 
 COPY engine ./engine
+COPY api ./api
 COPY workers ./workers
 COPY blender ./blender
 COPY remotion ./remotion
