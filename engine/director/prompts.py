@@ -10,6 +10,43 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+FAMILY_CONTRACT = """\
+2D scene families (choose by narrative function, never for decoration):
+- cinematic_hook: {"type": "cinematic_hook", "headline": "<=120 chars, striking statement", "kicker": "optional <=120", "motif": "orbit" | "particles" | "light_rays"}
+- kinetic_type: {"type": "kinetic_type", "phrase": "<=160 chars", "emphasis": ["words that appear in phrase"], "motif": "gradient" | "waves" | "orbit"}
+- concept_diagram: {"type": "concept_diagram", "title": "optional", "layout": "horizontal_flow" | "radial" | "layered", "nodes": [{"id": "lowercase_id", "label": "<=60", "role": "primary" | "secondary" | "insight" | "tension"}], "edges": [{"from_node": "id", "to_node": "id", "style": "solid" | "dashed" | "tension"}]} (2-8 nodes; every node reachable; no self or duplicate edges)
+- process_flow: {"type": "process_flow", "steps": ["<=80 chars x2-6, unique"], "loop": true for feedback cycles}
+- comparison: {"type": "comparison", "left": {"label": "<=40", "points": ["<=90 x1-3"]}, "right": {"label": "<=40", "points": ["<=90 x1-3"]}, "verdict": "optional <=140"}
+- quote_insight: {"type": "quote_insight", "quote": "<=220 chars", "attribution": "optional <=80", "kind": "quote" | "insight"}
+- atmospheric_metaphor: {"type": "atmospheric_metaphor", "label": "<=120 chars", "motif": "waves" | "orbit" | "particles" | "light_rays" | "geometric"}
+- infographic: {"type": "infographic", "headline": "optional <=120", "metrics": [{"label": "<=40", "value": "<=12", "detail": "optional <=90"}]} (1-4 metrics)
+Every 2D scene also needs: "scene_id" (scene_001, ... sequential), "duration_seconds" (0-60), "transition_in" and "transition_out" (one of "cut", "directional_wipe", "mask_reveal", "scale_blend", "light_sweep").
+Do not place the same 2D family three or more times in a row; vary treatments on purpose."""
+
+
+UNDERSTANDING_CONTRACT = """\
+"content_understanding": {
+  "subject": "what this is about, <=200",
+  "thesis": "the central claim, <=500",
+  "audience": "who this is for and the intended outcome, <=500",
+  "takeaways": ["1-5 distinct things the viewer must remember, <=200 each"],
+  "emotional_arc": ["2-8 short beat labels, e.g. curiosity, tension, relief"],
+  "claims_to_verify": ["factual claims worth checking, 0-5, <=200 each"]
+},
+"narrative": {
+  "hook": "the opening attention grab, <=300",
+  "context": "what the viewer needs first, <=500",
+  "development": ["0-6 middle beats, <=200 each"],
+  "key_insight": "the one discovery that lands, <=300",
+  "resolution": "how the tension resolves, <=300",
+  "cta": "optional call to action, <=200"
+},
+"beats": [
+  {"role": "hook" | "context" | "development" | "key_insight" | "resolution" | "cta",
+   "scene_ids": ["scene ids carrying this beat"], "purpose": "what this beat achieves, <=300"}
+],"""
+
+
 JSON_CONTRACT = """\
 Return ONLY one JSON object, no prose and no markdown fences, with exactly this shape:
 
@@ -18,6 +55,9 @@ Return ONLY one JSON object, no prose and no markdown fences, with exactly this 
   "brief": "one-paragraph creative brief, max 2000 characters",
   "audience": "target audience and intended outcome, max 500 characters",
   "narration_script": "the full narration text, max 12000 characters",
+  "content_understanding": { ... },
+  "narrative": { ... },
+  "beats": [ ... ],
   "spec": {
     "spec_version": "1",
     "title": "video title, max 200 characters",
@@ -69,6 +109,10 @@ Return ONLY one JSON object, no prose and no markdown fences, with exactly this 
   }
 }
 
+{UNDERSTANDING_CONTRACT}
+
+{FAMILY_CONTRACT}
+
 Hard constraints:
 - scene_id must match scene_001, scene_002, ... sequentially and uniquely.
 - width and height must be EVEN integers between 64 and 4096.
@@ -76,9 +120,19 @@ Hard constraints:
 - 1 to 12 scenes total; sum of duration_seconds should match the target length.
 - Each blender_3d scene needs 1 to 10 objects.
 - dolly_in requires end_distance < start_distance; orbit requires them equal.
-- Choose scene types deliberately: titles, text, diagrams -> remotion_typography;
-  floating objects, cinematic 3D moments -> blender_3d. Do not force every
-  scene through 3D."""
+- Choose scene families by narrative function: hooks -> cinematic_hook; important
+  phrases -> kinetic_type; relationships -> concept_diagram; sequences and
+  cycles -> process_flow; contrasts -> comparison; discoveries -> quote_insight;
+  abstract feelings -> atmospheric_metaphor; data -> infographic; floating
+  cinematic objects -> blender_3d. Never map script sentences onto plain title
+  cards; every scene must visualise its idea.
+- content_understanding, narrative, and beats are required and must reflect the
+  actual content, not generic filler."""
+
+
+JSON_CONTRACT = JSON_CONTRACT.replace("{UNDERSTANDING_CONTRACT}", UNDERSTANDING_CONTRACT).replace(
+    "{FAMILY_CONTRACT}", FAMILY_CONTRACT
+)
 
 
 @dataclass
@@ -94,8 +148,14 @@ SYSTEM_PROMPT = """\
 You are the AI director of an autonomous video-production engine. You turn a
 brief or a script into a structured storyboard that a deterministic rendering
 system executes. You never invent scene types, fields, or code; you fill the
-given JSON contract exactly. Prefer simple, reliable scenes over ambitious
-ones you cannot fully specify."""
+given JSON contract exactly.
+
+Work like a creative director: first understand the content (subject, thesis,
+audience, takeaways), then design the narrative arc (hook, context,
+development, key insight, resolution), then choose the visual treatment for
+each beat. Every scene must explain or advance the story; prefer diagrams and
+purposeful motion over plain text cards. Prefer simple, reliable scenes over
+ambitious ones you cannot fully specify."""
 
 
 def brief_plan_prompt(brief: str, context: PromptContext) -> str:
@@ -117,10 +177,10 @@ Delivery targets:
 def script_plan_prompt(script: str, context: PromptContext) -> str:
     return f"""\
 Create a storyboard from this narration script. The author's wording is
-approved: preserve it VERBATIM as "narration_script" and use its sentences
-(or close excerpts) as the on-screen "title" text of typography scenes. Do not
-rewrite the story; only split it into scenes, assign durations, and choose
-visual treatments.
+approved: preserve it VERBATIM as "narration_script". Do not rewrite the
+story; split it into narrative beats and visualise each beat with the scene
+family that explains it best — diagrams, flows, contrasts, insights, and
+atmospheric treatments, not plain title cards.
 
 Script:
 {script}
@@ -146,7 +206,42 @@ Previous spec:
 {json.dumps(previous_spec, indent=2)}
 
 Return the FULL corrected plan object (same JSON contract as before, including
-title, brief, audience, narration_script, and spec)."""
+title, brief, audience, narration_script, content_understanding, narrative,
+beats, and spec)."""
+
+
+def revision_scene_prompt(
+    scene_dict: dict,
+    findings: list[str],
+    scene_id: str,
+    width: int,
+    height: int,
+    fps: int,
+) -> str:
+    findings_text = "\n".join(f"- {finding}" for finding in findings)
+    return f"""\
+Repair ONE scene of an existing storyboard. QA flagged only this scene; every
+other scene in the video stays exactly as it is.
+
+Delivery: {width}x{height} @ {fps} fps.
+
+Scene to repair (current JSON):
+{json.dumps(scene_dict, indent=2)}
+
+QA findings for this scene:
+{findings_text}
+
+Rules:
+- Keep "scene_id" exactly "{scene_id}".
+- Keep "duration_seconds" within one second of the original.
+- Keep the same "type" unless a different family clearly serves the intent better.
+- Preserve the existing "transition_in" and "transition_out" values.
+- Fix only what the findings require; do not redesign the scene.
+
+{FAMILY_CONTRACT}
+
+Return ONLY the corrected single scene JSON object — no prose, no markdown
+fences, no enclosing array."""
 
 
 def repair_suffix(errors_text: str) -> str:

@@ -4,9 +4,21 @@ from typing import Literal, Union
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from engine.animation.families import (
+    AtmosphericMetaphorScene,
+    CinematicHookScene,
+    ComparisonScene,
+    ConceptDiagramScene,
+    InfographicScene,
+    KineticTypeScene,
+    ProcessFlowScene,
+    QuoteInsightScene,
+)
+
 SUPPORTED_FPS = {24, 25, 30, 60}
 MAX_SCENES = 60
 MAX_SCENE_DURATION_SECONDS = 60.0
+MAX_TOTAL_DURATION_SECONDS = 600.0
 MIN_DIMENSION = 64
 MAX_DIMENSION = 4096
 
@@ -71,7 +83,18 @@ class BlenderScene(BaseModel):
     render: BlenderRenderSettings = BlenderRenderSettings()
 
 
-Scene = Union[TypographyScene, BlenderScene]
+Scene = Union[
+    TypographyScene,
+    BlenderScene,
+    CinematicHookScene,
+    KineticTypeScene,
+    ConceptDiagramScene,
+    ProcessFlowScene,
+    ComparisonScene,
+    QuoteInsightScene,
+    AtmosphericMetaphorScene,
+    InfographicScene,
+]
 
 
 class VideoSpec(BaseModel):
@@ -90,6 +113,23 @@ class VideoSpec(BaseModel):
         if value not in SUPPORTED_FPS:
             raise ValueError(f"fps must be one of {sorted(SUPPORTED_FPS)}")
         return value
+
+    @model_validator(mode="after")
+    def check_scene_ids_unique(self) -> VideoSpec:
+        ids = [scene.scene_id for scene in self.scenes]
+        duplicates = {scene_id for scene_id in ids if ids.count(scene_id) > 1}
+        if duplicates:
+            raise ValueError(f"scene_id values must be unique; duplicated: {sorted(duplicates)}")
+        return self
+
+    @model_validator(mode="after")
+    def check_total_duration(self) -> VideoSpec:
+        total = sum(scene.duration_seconds for scene in self.scenes)
+        if total > MAX_TOTAL_DURATION_SECONDS:
+            raise ValueError(
+                f"total scene duration {total:.1f}s exceeds the {MAX_TOTAL_DURATION_SECONDS:.0f}s maximum"
+            )
+        return self
 
     @model_validator(mode="after")
     def check_resolution(self) -> VideoSpec:

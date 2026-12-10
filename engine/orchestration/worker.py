@@ -12,7 +12,8 @@ from engine.animation.timeline import build_timeline
 from engine.assets.planner import plan_job_assets
 from engine.audio.production import plan_job_audio
 from engine.config import get_settings
-from engine.qa.creative import run_creative_review, sample_frames
+from engine.qa.contact_sheet import build_contact_sheet
+from engine.qa.creative import CATEGORY_WEIGHTS, compute_scorecard, run_creative_review, sample_frames
 from engine.qa.technical import run_technical_qa
 from engine.database.models import Job
 from engine.database.repositories import (
@@ -24,6 +25,16 @@ from engine.database.repositories import (
 from engine.delivery.webhooks import schedule_callback
 from engine.director.director import Director, DirectorOptions
 from engine.director.providers import build_provider
+from engine.director.revision import (
+    RepairAction,
+    RevisionAttempt,
+    classify_findings,
+    load_revision_log,
+    next_revision_action,
+    write_revision_log,
+)
+from engine.observability.metrics import METRICS, stage_timer
+from engine.rendering.profiles import normalise_profile
 from engine.orchestration.retry import (
     PermanentJobError,
     next_attempt_at,
@@ -226,6 +237,10 @@ class Worker:
 
     def _execute_directed_job(self, job: Job) -> None:
         """Turn every brief or script into the canonical VideoSpec pipeline."""
+        with stage_timer("direct"):
+            self._execute_directed_job_inner(job)
+
+    def _execute_directed_job_inner(self, job: Job) -> None:
         self.stages.upsert_started(job.id, "direct")
         provider = build_provider(self.settings)
         if provider is None:
@@ -272,6 +287,10 @@ class Worker:
 
     def _prepare_assets(self, job: Job, spec: VideoSpec) -> None:
         """Resolve and validate every asset the spec needs, before rendering."""
+        with stage_timer("assets"):
+            self._prepare_assets_inner(job, spec)
+
+    def _prepare_assets_inner(self, job: Job, spec: VideoSpec) -> None:
         self._check_cancel(job.id)
         self.jobs.update(job.id, stage="assets")
         self.stages.upsert_started(job.id, "assets")
@@ -288,6 +307,10 @@ class Worker:
 
     def _prepare_audio(self, job: Job, spec: VideoSpec) -> Path | None:
         """Produce narration, music, mix, and captions before rendering."""
+        with stage_timer("audio"):
+            return self._prepare_audio_inner(job, spec)
+
+    def _prepare_audio_inner(self, job: Job, spec: VideoSpec) -> Path | None:
         self._check_cancel(job.id)
         self.jobs.update(job.id, stage="audio")
         self.stages.upsert_started(job.id, "audio")
@@ -330,18 +353,27 @@ class Worker:
         audio_path = self._prepare_audio(job, spec)
         self.jobs.update(job.id, stage="render")
         self.stages.upsert_started(job.id, "render")
-        result = render_video_spec(
-            spec,
-            job_dir(job.id),
-            checkpoint=DbCheckpoint(job.id, self),
-            audio_path=audio_path,
+        profile = normalise_profile(
+            (job.request or {}).get("render_profile", self.settings.render_profile)
         )
+        with stage_timer("render"):
+            result = render_video_spec(
+                spec,
+                job_dir(job.id),
+                checkpoint=DbCheckpoint(job.id, self),
+                audio_path=audio_path,
+                render_profile=profile,
+            )
         self._check_cancel(job.id)
         self.stages.mark_completed(job.id, "render", output_file=result["output_file"])
         self._finish_with_qa(job, spec, result, qa_budget)
 
     def _finish_with_qa(self, job: Job, spec: VideoSpec, result: dict, qa_budget: int) -> None:
         """Run QA on the rendered output; may trigger one bounded revision."""
+        with stage_timer("qa"):
+            self._finish_with_qa_inner(job, spec, result, qa_budget)
+
+    def _finish_with_qa_inner(self, job: Job, spec: VideoSpec, result: dict, qa_budget: int) -> None:
         self._check_cancel(job.id)
         self.jobs.update(job.id, stage="qa")
         self.stages.upsert_started(job.id, "qa")
@@ -381,43 +413,137 @@ class Worker:
 
         review = None
         response = None
+        contact_sheet: Path | None = None
+        if frames:
+            try:
+                contact_sheet = build_contact_sheet(frames, qa_dir / "contact_sheet.jpg")
+            except Exception:
+                logger.exception("Contact sheet generation failed", extra={"extra": {"job_id": job.id}})
+
         provider = build_provider(self.settings) if self.settings.qa_creative_review else None
+        review = None
+        response = None
+        scorecard = None
         if provider is not None:
             review, response = run_creative_review(
-                provider, spec, audio_manifest.get("segments", [])
+                provider, spec, audio_manifest.get("segments", []), frames=frames
             )
+            scorecard = compute_scorecard(review)
         creative_path = qa_dir / "creative_report.json"
         if review is not None:
-            creative_path.write_text(json.dumps(review.model_dump(), indent=2), encoding="utf-8")
+            report = review.model_dump()
+            report["scorecard"] = {
+                "overall": scorecard.overall,
+                "categories": scorecard.categories,
+                "blocking_findings": scorecard.blocking_findings,
+                "accepted": scorecard.accepted,
+                "reasons": scorecard.reasons,
+                "weights": dict(CATEGORY_WEIGHTS),
+                "thresholds": {"overall": 85, "category": 80},
+            }
+            report["contact_sheet"] = str(contact_sheet) if contact_sheet else None
+            report["sampled_frames"] = [str(frame) for frame in frames]
+            creative_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
         findings = [f.issue for f in review.findings] if review is not None else []
-        if review is not None and not review.passed and qa_budget > 0 and findings:
-            director = Director(
-                provider, repair_attempts=self.settings.director_repair_attempts
-            )
-            plan, revision_response = director.plan_revision(spec, findings)
-            self.jobs.update(
-                job.id,
-                spec=plan.spec.model_dump(),
-                scenes=[scene.scene_id for scene in plan.spec.scenes],
-            )
-            self.jobs.add_event(
-                job.id, "qa_revision_planned", stage="qa",
-                detail={
-                    "findings": findings[:10],
-                    "usage": revision_response.usage,
-                },
-            )
-            self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
-            logger.info(
-                "Creative QA failed; rebuilding with targeted revision",
-                extra={"extra": {"job_id": job.id, "findings": len(findings)}},
-            )
-            self._render_and_complete(job, plan.spec, qa_budget=qa_budget - 1)
-            return
-
         needs_human_review = review is not None and not review.passed
+        if review is not None and not review.passed and findings:
+            triage = classify_findings(review.findings, spec)
+            action = next_revision_action(triage)
+            if qa_budget <= 0:
+                action = RepairAction.HUMAN_REVIEW
+            revision_log = load_revision_log(qa_dir)
+            attempt_number = len(revision_log) + 1
+
+            def record_attempt(attempt: RevisionAttempt) -> None:
+                revision_log.append(attempt)
+                write_revision_log(qa_dir, revision_log)
+                self.jobs.add_event(
+                    job.id, "qa_revision_attempt", stage="qa",
+                    detail=attempt.model_dump(mode="json"),
+                )
+
+            if action is RepairAction.HUMAN_REVIEW:
+                record_attempt(RevisionAttempt(
+                    attempt=attempt_number,
+                    action=action,
+                    findings_considered=len(findings),
+                    issues=findings[:10],
+                    outcome="human_review" if qa_budget <= 0 else "no_auto_action",
+                ))
+                self.jobs.add_event(
+                    job.id, "qa_human_review_required", stage="qa",
+                    detail={"findings": findings[:10], "budget_left": qa_budget},
+                )
+            elif action is RepairAction.SCENE_REPAIR:
+                director = Director(
+                    provider, repair_attempts=self.settings.director_repair_attempts
+                )
+                repaired_spec, changed, repair_failures, revision_response = (
+                    director.repair_scenes(spec, triage.scene_targets)
+                )
+                record_attempt(RevisionAttempt(
+                    attempt=attempt_number,
+                    action=action,
+                    findings_considered=len(findings),
+                    issues=findings[:10],
+                    scene_ids=sorted(triage.scene_targets),
+                    scenes_changed=changed,
+                    repair_failures=repair_failures,
+                    outcome="revised" if changed else "repair_failed",
+                    usage=revision_response.usage if revision_response else {},
+                ))
+                if changed:
+                    self.jobs.update(
+                        job.id,
+                        spec=repaired_spec.model_dump(),
+                        scenes=[scene.scene_id for scene in repaired_spec.scenes],
+                    )
+                    self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
+                    logger.info(
+                        "Creative QA failed; repairing flagged scenes in place",
+                        extra={"extra": {
+                            "job_id": job.id,
+                            "scenes": changed,
+                            "repair_failures": len(repair_failures),
+                        }},
+                    )
+                    METRICS.observe_qa("revised", scorecard.overall if scorecard else None)
+                    self._render_and_complete(job, repaired_spec, qa_budget=qa_budget - 1)
+                    return
+            else:
+                director = Director(
+                    provider, repair_attempts=self.settings.director_repair_attempts
+                )
+                plan, revision_response = director.plan_revision(spec, findings)
+                self.jobs.update(
+                    job.id,
+                    spec=plan.spec.model_dump(),
+                    scenes=[scene.scene_id for scene in plan.spec.scenes],
+                )
+                record_attempt(RevisionAttempt(
+                    attempt=attempt_number,
+                    action=action,
+                    findings_considered=len(findings),
+                    issues=findings[:10],
+                    outcome="revised",
+                    usage=revision_response.usage,
+                ))
+                self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
+                logger.info(
+                    "Creative QA failed; rebuilding with full replan",
+                    extra={"extra": {"job_id": job.id, "findings": len(findings)}},
+                )
+                METRICS.observe_qa("revised", scorecard.overall if scorecard else None)
+                self._render_and_complete(job, plan.spec, qa_budget=qa_budget - 1)
+                return
+
         self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
+        if review is not None:
+            if review.passed:
+                METRICS.observe_qa("accepted", scorecard.overall if scorecard else None)
+            else:
+                METRICS.observe_qa("human_review", scorecard.overall if scorecard else None)
         self.jobs.add_event(
             job.id, "qa_completed", stage="qa",
             detail={

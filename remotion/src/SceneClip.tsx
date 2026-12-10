@@ -5,6 +5,8 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { ensureBrandFonts } from "./brand/fonts";
+import { brand, color, fontStack, glow } from "./brand/tokens";
 
 export type SceneProps = {
   scene: {
@@ -20,86 +22,121 @@ export type SceneProps = {
   height: number;
 };
 
+const type = brand.typography;
+const safe = brand.composition.safe_area;
+
 const BACKGROUNDS: Record<SceneProps["scene"]["background"], string> = {
-  dark: "#101014",
-  light: "#f5f5f7",
-  gradient:
-    "linear-gradient(145deg, #101014 0%, #242438 55%, #111827 100%)",
+  dark: color("background_base"),
+  light: color("surface_light"),
+  gradient: `linear-gradient(145deg, ${color("background_base")} 0%, ${color(
+    "surface_purple",
+  )} 55%, ${color("background_charcoal")} 100%)`,
 };
 
-export const SceneClip: React.FC<SceneProps> = ({ scene }) => {
+const Title: React.FC<{
+  text: string;
+  animation: SceneProps["scene"]["animation"];
+  isLight: boolean;
+}> = ({ text, animation, isLight }) => {
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
-  const isLight = scene.background === "light";
-  const textColor = isLight ? "#101014" : "white";
-  const accent = isLight ? "#b3116a" : "#df1377";
-
+  const entrance = Math.round(brand.motion.entrance_seconds * fps);
+  const exit = Math.round(brand.motion.exit_seconds * fps);
   const fade = interpolate(
     frame,
-    [0, Math.round(fps * 0.4), durationInFrames - Math.round(fps * 0.4), durationInFrames],
+    [0, entrance, durationInFrames - exit, durationInFrames],
     [0, 1, 1, 0],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
   );
-
-  const translateY = interpolate(frame, [0, Math.round(fps * 0.5)], [55, 0], {
+  const translateY = interpolate(frame, [0, entrance], [55, 0], {
     extrapolateRight: "clamp",
   });
   const scale = interpolate(
     frame,
     [0, Math.round(fps * 0.6)],
-    scene.animation === "zoom" ? [0.85, 1] : [1, 1],
-    { extrapolateRight: "clamp" }
+    animation === "zoom" ? [0.85, 1] : [1, 1],
+    { extrapolateRight: "clamp" },
   );
   const typedChars =
-    scene.animation === "typewriter"
-      ? Math.floor((frame / Math.max(1, durationInFrames - fps)) * scene.title.length)
-      : scene.title.length;
-  const visibleTitle = scene.title.slice(0, Math.max(1, typedChars));
+    animation === "typewriter"
+      ? Math.floor((frame / Math.max(1, durationInFrames - fps)) * text.length)
+      : text.length;
+  const visibleTitle = text.slice(0, Math.max(1, typedChars));
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        maxWidth: brand.composition.max_text_width,
+        textAlign: "center",
+        fontFamily: fontStack(type.display),
+        fontWeight: type.weights.title,
+        fontSize: type.scale.title,
+        lineHeight: type.line_heights.title,
+        letterSpacing: `${type.tracking_display_em}em`,
+        color: isLight ? color("text_on_light") : color("text_primary"),
+        opacity: fade,
+        transform: `translateY(${translateY}px) scale(${scale})`,
+      }}
+    >
+      {visibleTitle}
+    </div>
+  );
+};
+
+export const SceneClip: React.FC<SceneProps> = ({ scene }) => {
+  ensureBrandFonts();
+  const frame = useCurrentFrame();
+  const { durationInFrames, fps } = useVideoConfig();
+  const isLight = scene.background === "light";
+
+  const entrance = Math.round(brand.motion.entrance_seconds * fps);
+  const exit = Math.round(brand.motion.exit_seconds * fps);
+  const fade = interpolate(
+    frame,
+    [0, entrance, durationInFrames - exit, durationInFrames],
+    [0, 1, 1, 0],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+  );
 
   return (
     <AbsoluteFill
       style={{
         background: BACKGROUNDS[scene.background],
-        color: textColor,
         justifyContent: "center",
         alignItems: "center",
-        padding: 100,
+        paddingTop: safe.top,
+        paddingBottom: safe.bottom,
+        paddingLeft: safe.left,
+        paddingRight: safe.right,
       }}
     >
       {scene.background === "gradient" ? (
         <AbsoluteFill
           style={{
             opacity: 0.18,
-            backgroundImage:
-              "radial-gradient(circle at 20% 25%, #df1377 0, transparent 32%), radial-gradient(circle at 80% 75%, #4169e1 0, transparent 35%)",
+            backgroundImage: `radial-gradient(circle at 20% 25%, ${color(
+              "accent_primary",
+            )} 0, transparent 32%), radial-gradient(circle at 80% 75%, ${color(
+              "support_blue",
+            )} 0, transparent 35%)`,
           }}
         />
       ) : null}
-      <div
-        style={{
-          position: "relative",
-          maxWidth: 900,
-          textAlign: "center",
-          fontFamily: "Arial, sans-serif",
-          fontWeight: 800,
-          fontSize: 76,
-          lineHeight: 1.12,
-          opacity: fade,
-          transform: `translateY(${translateY}px) scale(${scale})`,
-        }}
-      >
-        {visibleTitle}
-      </div>
+      <Title text={scene.title} animation={scene.animation} isLight={isLight} />
       {scene.subtitle ? (
         <div
           style={{
             position: "absolute",
-            bottom: 260,
-            left: 100,
-            right: 100,
+            bottom: safe.caption_band_bottom,
+            left: safe.left,
+            right: safe.right,
             textAlign: "center",
-            fontFamily: "Arial, sans-serif",
-            fontSize: 40,
+            fontFamily: fontStack(type.text),
+            fontWeight: type.weights.caption,
+            fontSize: type.scale.caption,
+            lineHeight: type.line_heights.caption,
+            color: isLight ? color("text_on_light") : color("text_secondary"),
             opacity: fade * 0.85,
           }}
         >
@@ -109,7 +146,7 @@ export const SceneClip: React.FC<SceneProps> = ({ scene }) => {
       <div
         style={{
           position: "absolute",
-          bottom: 110,
+          bottom: safe.progress_bar_bottom,
           left: 80,
           right: 80,
           height: 5,
@@ -120,10 +157,13 @@ export const SceneClip: React.FC<SceneProps> = ({ scene }) => {
           style={{
             height: "100%",
             width: `${(frame / Math.max(1, durationInFrames)) * 100}%`,
-            background: accent,
+            background: color("accent_primary"),
+            boxShadow: `0 0 12px ${glow("glow_weak")}`,
           }}
         />
       </div>
     </AbsoluteFill>
   );
 };
+
+export const brandVersion = `${brand.brand}@${brand.version}`;

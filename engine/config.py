@@ -68,6 +68,15 @@ class Settings(BaseSettings):
     renderer_lib_path: str | None = Field(default=None)
     fontconfig_path: str | None = Field(default=None)
     render_timeout_seconds: int = Field(default=1800, ge=1)
+    render_profile: str = Field(
+        default="standard",
+        description="Intermediate render profile: fast_preview, standard, or high. "
+        "Delivery encoding is unaffected.",
+    )
+    render_bundle_cache: bool = Field(
+        default=True,
+        description="Bundle the Remotion project once and reuse it across scene renders.",
+    )
 
     director_provider: str = Field(default="none")
     director_model: str = Field(default="")

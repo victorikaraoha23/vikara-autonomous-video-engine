@@ -1,0 +1,203 @@
+"""Scene families: validated 2D scene payloads rendered through the
+motion-graphics component library.
+
+Every family is a strict Pydantic model; arbitrary colors, code, or unknown
+fields never reach the renderer. New families extend the Scene union in
+scene_spec.py without changing existing families, so stored VideoSpecs keep
+validating unchanged.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+TRANSITION_NAMES = Literal[
+    "cut", "directional_wipe", "mask_reveal", "scale_blend", "light_sweep"
+]
+
+
+class SceneFamilyBase(BaseModel):
+    scene_id: str = Field(pattern=r"^scene_[0-9a-zA-Z_]{1,63}$")
+    duration_seconds: float = Field(gt=0, le=60.0)
+    transition_in: TRANSITION_NAMES = "cut"
+    transition_out: TRANSITION_NAMES = "cut"
+
+
+class CinematicHookScene(SceneFamilyBase):
+    """Attention-grabbing opening: strong statement over an atmospheric motif."""
+
+    type: Literal["cinematic_hook"] = "cinematic_hook"
+    headline: str = Field(min_length=3, max_length=120)
+    kicker: str | None = Field(default=None, max_length=120)
+    motif: Literal["orbit", "particles", "light_rays"] = "particles"
+
+
+class KineticTypeScene(SceneFamilyBase):
+    """Emotionally or conceptually important phrase with kinetic emphasis."""
+
+    type: Literal["kinetic_type"] = "kinetic_type"
+    phrase: str = Field(min_length=2, max_length=160)
+    emphasis: list[str] = Field(default_factory=list, max_length=5)
+    motif: Literal["gradient", "waves", "orbit"] = "gradient"
+
+    @model_validator(mode="after")
+    def check_emphasis_words(self) -> KineticTypeScene:
+        words = set(self.phrase.lower().replace(",", " ").split())
+        for word in self.emphasis:
+            if word.lower() not in words:
+                raise ValueError(
+                    f"emphasis word {word!r} does not appear in the phrase"
+                )
+        if len(self.emphasis) != len({w.lower() for w in self.emphasis}):
+            raise ValueError("emphasis words must be unique")
+        return self
+
+
+class DiagramNodeSpec(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_]{1,32}$")
+    label: str = Field(min_length=1, max_length=60)
+    role: Literal["primary", "secondary", "insight", "tension"] = "secondary"
+
+
+class DiagramEdgeSpec(BaseModel):
+    from_node: str = Field(pattern=r"^[a-z0-9_]{1,32}$")
+    to_node: str = Field(pattern=r"^[a-z0-9_]{1,32}$")
+    style: Literal["solid", "dashed", "tension"] = "solid"
+
+
+class ConceptDiagramScene(SceneFamilyBase):
+    """How concepts relate: validated nodes and animated connections."""
+
+    type: Literal["concept_diagram"] = "concept_diagram"
+    title: str | None = Field(default=None, max_length=120)
+    nodes: list[DiagramNodeSpec] = Field(min_length=2, max_length=8)
+    edges: list[DiagramEdgeSpec] = Field(min_length=1, max_length=10)
+    layout: Literal["horizontal_flow", "radial", "layered"] = "horizontal_flow"
+
+    @model_validator(mode="after")
+    def check_graph(self) -> ConceptDiagramScene:
+        ids = [node.id for node in self.nodes]
+        if len(ids) != len(set(ids)):
+            raise ValueError("diagram node ids must be unique")
+        id_set = set(ids)
+        pairs = set()
+        for edge in self.edges:
+            if edge.from_node == edge.to_node:
+                raise ValueError("diagram edges must connect distinct nodes")
+            if edge.from_node not in id_set or edge.to_node not in id_set:
+                raise ValueError(
+                    f"edge {edge.from_node}->{edge.to_node} references unknown nodes"
+                )
+            pair = (edge.from_node, edge.to_node)
+            if pair in pairs:
+                raise ValueError(f"duplicate edge {edge.from_node}->{edge.to_node}")
+            pairs.add(pair)
+        reachable = {self.edges[0].from_node}
+        changed = True
+        while changed:
+            changed = False
+            for edge in self.edges:
+                if edge.from_node in reachable and edge.to_node not in reachable:
+                    reachable.add(edge.to_node)
+                    changed = True
+        if reachable != id_set:
+            raise ValueError("every diagram node must be reachable from the first edge")
+        return self
+
+
+class ProcessFlowScene(SceneFamilyBase):
+    """Sequences, cycles, causes and effects; loop=True draws a feedback loop."""
+
+    type: Literal["process_flow"] = "process_flow"
+    title: str | None = Field(default=None, max_length=120)
+    steps: list[str] = Field(min_length=2, max_length=6)
+    loop: bool = False
+
+    @model_validator(mode="after")
+    def check_steps(self) -> ProcessFlowScene:
+        stripped = [step.strip() for step in self.steps]
+        if any(not step for step in stripped):
+            raise ValueError("process steps must not be blank")
+        if len(stripped) != len(set(stripped)):
+            raise ValueError("process steps must be unique")
+        return self
+
+
+class ComparisonPanelSpec(BaseModel):
+    label: str = Field(min_length=1, max_length=40)
+    points: list[str] = Field(min_length=1, max_length=3)
+
+    @model_validator(mode="after")
+    def check_points(self) -> ComparisonPanelSpec:
+        if any(not point.strip() for point in self.points):
+            raise ValueError("comparison points must not be blank")
+        if len(self.points) != len({p.strip() for p in self.points}):
+            raise ValueError("comparison points must be unique")
+        return self
+
+
+class ComparisonScene(SceneFamilyBase):
+    """Two conditions, behaviours, or outcomes side by side."""
+
+    type: Literal["comparison"] = "comparison"
+    title: str | None = Field(default=None, max_length=120)
+    left: ComparisonPanelSpec
+    right: ComparisonPanelSpec
+    verdict: str | None = Field(default=None, max_length=140)
+
+
+class QuoteInsightScene(SceneFamilyBase):
+    """A discovery or conclusion, delivered as pull quote or insight panel."""
+
+    type: Literal["quote_insight"] = "quote_insight"
+    quote: str = Field(min_length=3, max_length=220)
+    attribution: str | None = Field(default=None, max_length=80)
+    kind: Literal["quote", "insight"] = "insight"
+
+
+class AtmosphericMetaphorScene(SceneFamilyBase):
+    """Abstract psychological experience communicated through visual symbolism."""
+
+    type: Literal["atmospheric_metaphor"] = "atmospheric_metaphor"
+    label: str = Field(min_length=2, max_length=120)
+    motif: Literal["waves", "orbit", "particles", "light_rays", "geometric"] = "waves"
+
+
+class MetricSpec(BaseModel):
+    label: str = Field(min_length=1, max_length=40)
+    value: str = Field(min_length=1, max_length=12)
+    detail: str | None = Field(default=None, max_length=90)
+
+
+class InfographicScene(SceneFamilyBase):
+    """Data, structured facts, and concise visual explanations."""
+
+    type: Literal["infographic"] = "infographic"
+    headline: str | None = Field(default=None, max_length=120)
+    metrics: list[MetricSpec] = Field(min_length=1, max_length=4)
+
+    @model_validator(mode="after")
+    def check_metrics(self) -> InfographicScene:
+        labels = [metric.label for metric in self.metrics]
+        if len(labels) != len(set(labels)):
+            raise ValueError("metric labels must be unique")
+        return self
+
+
+FAMILY_TYPES: dict[str, type[BaseModel]] = {
+    family.model_fields["type"].default: type(family)
+    for family in (
+        CinematicHookScene,
+        KineticTypeScene,
+        ConceptDiagramScene,
+        ProcessFlowScene,
+        ComparisonScene,
+        QuoteInsightScene,
+        AtmosphericMetaphorScene,
+        InfographicScene,
+    )
+}
+
+REMOTION_FAMILY_TYPES = frozenset(FAMILY_TYPES)

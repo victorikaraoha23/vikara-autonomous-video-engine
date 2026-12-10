@@ -1,0 +1,224 @@
+"""Scene-family schema tests: validation, graph rules, back-compat, dispatch."""
+
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from engine.animation.families import (
+    CinematicHookScene,
+    ConceptDiagramScene,
+    InfographicScene,
+    KineticTypeScene,
+    ProcessFlowScene,
+)
+from engine.animation.scene_spec import Scene, VideoSpec
+from engine.rendering.remotion_renderer import composition_for
+
+
+def hook(**overrides) -> dict:
+    payload = {
+        "type": "cinematic_hook",
+        "scene_id": "scene_010",
+        "duration_seconds": 3.0,
+        "headline": "Your brain predicts everything you see.",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_cinematic_hook_validates() -> None:
+    scene = CinematicHookScene.model_validate(hook())
+    assert scene.motif == "particles"
+    assert scene.transition_in == "cut"
+
+
+def test_cinematic_hook_rejects_bad_transition() -> None:
+    with pytest.raises(ValidationError):
+        CinematicHookScene.model_validate(hook(transition_in="explosion"))
+
+
+def test_kinetic_type_emphasis_must_be_in_phrase() -> None:
+    scene = KineticTypeScene.model_validate(
+        {
+            "type": "kinetic_type",
+            "scene_id": "scene_011",
+            "duration_seconds": 2.5,
+            "phrase": "Overthinking is your brain trying to protect you",
+            "emphasis": ["Overthinking", "protect"],
+        }
+    )
+    assert scene.emphasis == ["Overthinking", "protect"]
+
+
+def test_kinetic_type_rejects_missing_emphasis_word() -> None:
+    with pytest.raises(ValidationError, match="does not appear"):
+        KineticTypeScene.model_validate(
+            {
+                "type": "kinetic_type",
+                "scene_id": "scene_011",
+                "duration_seconds": 2.5,
+                "phrase": "Overthinking is exhausting",
+                "emphasis": ["calm"],
+            }
+        )
+
+
+def test_kinetic_type_rejects_duplicate_emphasis() -> None:
+    with pytest.raises(ValidationError, match="unique"):
+        KineticTypeScene.model_validate(
+            {
+                "type": "kinetic_type",
+                "scene_id": "scene_011",
+                "duration_seconds": 2.5,
+                "phrase": "Thoughts spiral outward",
+                "emphasis": ["Thoughts", "thoughts"],
+            }
+        )
+
+
+def diagram_payload(**overrides) -> dict:
+    payload = {
+        "type": "concept_diagram",
+        "scene_id": "scene_012",
+        "duration_seconds": 4.0,
+        "nodes": [
+            {"id": "thought", "label": "One thought", "role": "primary"},
+            {"id": "worry", "label": "Worry", "role": "tension"},
+            {"id": "cycle", "label": "Loop", "role": "insight"},
+        ],
+        "edges": [
+            {"from_node": "thought", "to_node": "worry"},
+            {"from_node": "worry", "to_node": "cycle"},
+        ],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_concept_diagram_validates() -> None:
+    scene = ConceptDiagramScene.model_validate(diagram_payload())
+    assert scene.layout == "horizontal_flow"
+
+
+@pytest.mark.parametrize(
+    "mutation, match",
+    [
+        ({"edges": [{"from_node": "thought", "to_node": "thought"}]}, "distinct"),
+        ({"edges": [{"from_node": "thought", "to_node": "missing"}]}, "unknown nodes"),
+        ({"nodes": [{"id": "a", "label": "A"}, {"id": "a", "label": "A2"}]}, "unique"),
+    ],
+)
+def test_concept_diagram_graph_rules(mutation: dict, match: str) -> None:
+    payload = diagram_payload(**mutation)
+    with pytest.raises(ValidationError, match=match):
+        ConceptDiagramScene.model_validate(payload)
+
+
+def test_process_flow_rejects_blank_steps() -> None:
+    with pytest.raises(ValidationError):
+        ProcessFlowScene.model_validate(
+            {
+                "type": "process_flow",
+                "scene_id": "scene_013",
+                "duration_seconds": 4.0,
+                "steps": ["Notice", "  "],
+            }
+        )
+
+
+def test_infographic_rejects_duplicate_labels() -> None:
+    with pytest.raises(ValidationError, match="unique"):
+        InfographicScene.model_validate(
+            {
+                "type": "infographic",
+                "scene_id": "scene_014",
+                "duration_seconds": 3.0,
+                "metrics": [
+                    {"label": "Stress", "value": "68%"},
+                    {"label": "Stress", "value": "70%"},
+                ],
+            }
+        )
+
+
+def test_legacy_typography_spec_still_validates() -> None:
+    spec = VideoSpec.model_validate(
+        {
+            "spec_version": "1",
+            "title": "Legacy",
+            "width": 1080,
+            "height": 1920,
+            "fps": 30,
+            "scenes": [
+                {
+                    "type": "remotion_typography",
+                    "scene_id": "scene_001",
+                    "duration_seconds": 3,
+                    "title": "Still works",
+                }
+            ],
+        }
+    )
+    assert isinstance(spec.scenes[0], Scene)
+
+
+def test_mixed_family_spec_validates() -> None:
+    spec = VideoSpec.model_validate(
+        {
+            "spec_version": "1",
+            "title": "Mixed",
+            "width": 1080,
+            "height": 1920,
+            "fps": 30,
+            "scenes": [
+                hook(),
+                {
+                    "type": "quote_insight",
+                    "scene_id": "scene_020",
+                    "duration_seconds": 3,
+                    "quote": "You are not your thoughts.",
+                    "kind": "insight",
+                    "transition_in": "mask_reveal",
+                },
+            ],
+        }
+    )
+    assert [scene.type for scene in spec.scenes] == ["cinematic_hook", "quote_insight"]
+
+
+def test_composition_mapping() -> None:
+    typography = VideoSpec.model_validate(
+        {
+            "width": 1080,
+            "height": 1920,
+            "fps": 30,
+            "scenes": [{"type": "remotion_typography", "scene_id": "scene_001", "duration_seconds": 2, "title": "T"}],
+        }
+    ).scenes[0]
+    family = VideoSpec.model_validate(
+        {"width": 1080, "height": 1920, "fps": 30, "scenes": [hook()]}
+    ).scenes[0]
+    assert composition_for(typography) == "SceneClip"
+    assert composition_for(family) == "FamilyScene"
+
+
+def test_composition_mapping_rejects_blender() -> None:
+    blender = VideoSpec.model_validate(
+        {
+            "width": 1080,
+            "height": 1920,
+            "fps": 30,
+            "scenes": [
+                {
+                    "type": "blender_3d",
+                    "scene_id": "scene_030",
+                    "duration_seconds": 2,
+                    "visual_goal": "A floating torus knot",
+                    "objects": [{"asset_id": "knot"}],
+                }
+            ],
+        }
+    ).scenes[0]
+    with pytest.raises(ValueError, match="not a Remotion scene"):
+        composition_for(blender)

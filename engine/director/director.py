@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import logging
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from engine.animation.scene_spec import VideoSpec
+from engine.animation.scene_spec import Scene, VideoSpec
 from engine.director import prompts
 from engine.director.providers import ProviderResponse, TextProvider
+from engine.observability.metrics import timed_llm
 from engine.director.storyboard import (
     ProductionPlan,
     StoryboardValidationError,
@@ -24,6 +25,8 @@ from engine.director.storyboard import (
 from engine.orchestration.retry import PermanentJobError
 
 logger = logging.getLogger(__name__)
+
+MAX_SCENE_REPAIRS_PER_ATTEMPT = 4
 
 
 class DirectorError(PermanentJobError):
@@ -73,10 +76,102 @@ class Director:
             else previous_spec
         )
         prompt = prompts.revision_plan_prompt(previous, findings)
-        return self._generate(prompt)
+        return self._generate(prompt, purpose="revision")
 
-    def _generate(self, prompt: str) -> tuple[ProductionPlan, ProviderResponse]:
-        response = self.provider.complete(prompts.SYSTEM_PROMPT, prompt)
+    def repair_scenes(
+        self,
+        spec: VideoSpec,
+        targets: dict[str, list[str]],
+    ) -> tuple[VideoSpec, list[str], list[str], ProviderResponse | None]:
+        """Repair flagged scenes in place; every other scene stays identical.
+
+        Each target scene is re-prompted individually and validated against the
+        same strict Scene union used for full plans. A scene that cannot be
+        repaired within the bounded attempts keeps its original payload and is
+        reported in the returned failures list — it never silently changes.
+        Returns (new_spec, changed_scene_ids, failures, last_provider_response).
+        """
+        ordered_ids = [
+            scene.scene_id for scene in spec.scenes if scene.scene_id in targets
+        ][:MAX_SCENE_REPAIRS_PER_ATTEMPT]
+        if not ordered_ids:
+            raise ValueError("repair_scenes called with no resolvable target scenes")
+        scenes = list(spec.scenes)
+        changed: list[str] = []
+        failures: list[str] = []
+        last_response: ProviderResponse | None = None
+        scene_adapter = TypeAdapter(Scene)
+        for scene_id in ordered_ids:
+            index = next(i for i, s in enumerate(scenes) if s.scene_id == scene_id)
+            original = scenes[index]
+            prompt = prompts.revision_scene_prompt(
+                original.model_dump(),
+                targets[scene_id],
+                scene_id,
+                spec.width,
+                spec.height,
+                spec.fps,
+            )
+            response = timed_llm(
+                self.provider,
+                lambda: self.provider.complete(prompts.SYSTEM_PROMPT, prompt),
+                "scene_repair",
+            )
+            last_response = response
+            repaired = None
+            last_error: Exception | None = None
+            for remaining in range(self.repair_attempts + 1):
+                try:
+                    raw = extract_json(response.text)
+                    if not isinstance(raw, dict):
+                        raise StoryboardValidationError(
+                            ["scene repair must return a single JSON object"]
+                        )
+                    raw["scene_id"] = scene_id
+                    repaired = scene_adapter.validate_python(raw)
+                    break
+                except (StoryboardValidationError, ValidationError, ValueError) as exc:
+                    last_error = exc
+                    if remaining < self.repair_attempts:
+                        errors_text = (
+                            last_error.errors_text
+                            if isinstance(last_error, StoryboardValidationError)
+                            else [str(last_error)[:400]]
+                        )
+                        response = timed_llm(
+                            self.provider,
+                            lambda: self.provider.complete(
+                                prompts.SYSTEM_PROMPT,
+                                prompt + prompts.repair_suffix(errors_text),
+                            ),
+                            "scene_repair",
+                        )
+                        last_response = response
+            if repaired is None:
+                failures.append(f"{scene_id}: {last_error}")
+                logger.warning(
+                    "Scene repair failed; keeping original scene",
+                    extra={"extra": {"scene_id": scene_id, "error": str(last_error)[:200]}},
+                )
+                continue
+            scenes[index] = repaired
+            changed.append(scene_id)
+        if not changed:
+            return spec, changed, failures, last_response
+        payload = spec.model_dump()
+        payload["scenes"] = [scene.model_dump() for scene in scenes]
+        try:
+            new_spec = VideoSpec.model_validate(payload)
+        except ValidationError as exc:
+            raise DirectorError(f"Repaired spec is invalid: {exc}") from exc
+        return new_spec, changed, failures, last_response
+
+    def _generate(self, prompt: str, purpose: str = "storyboard") -> tuple[ProductionPlan, ProviderResponse]:
+        response = timed_llm(
+            self.provider,
+            lambda: self.provider.complete(prompts.SYSTEM_PROMPT, prompt),
+            purpose,
+        )
         last_error: StoryboardValidationError | None = None
         try:
             raw = extract_json(response.text)
@@ -90,7 +185,11 @@ class Director:
             )
         for _ in range(self.repair_attempts):
             repair_prompt = prompt + prompts.repair_suffix(last_error.errors_text)
-            response = self.provider.complete(prompts.SYSTEM_PROMPT, repair_prompt)
+            response = timed_llm(
+                self.provider,
+                lambda: self.provider.complete(prompts.SYSTEM_PROMPT, repair_prompt),
+                purpose,
+            )
             try:
                 raw = extract_json(response.text)
                 plan = validate_plan(raw)
