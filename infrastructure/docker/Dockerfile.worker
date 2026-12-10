@@ -3,7 +3,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    HOME=/tmp \
+    HOME=/home/vikara \
     NODE_ENV=production
 
 RUN apt-get update \
@@ -36,14 +36,16 @@ COPY workers ./workers
 COPY blender ./blender
 COPY remotion ./remotion
 
-RUN cd remotion && npm ci --omit=dev && npx remotion browser ensure \
+RUN cd remotion && npm ci --omit=dev \
     && mkdir -p /data/jobs /data/assets \
     && chown -R vikara:vikara /data /srv/vikara /home/vikara
+
+USER vikara
+RUN cd remotion && npx remotion browser ensure
 
 ENV VIKARA_DATA_DIR=/data \
     VIKARA_RENDERS_DIR=/data/jobs \
     VIKARA_ASSETS_DIR=/data/assets \
     VIKARA_BLENDER_PATH=/usr/bin/blender
 
-USER vikara
 CMD ["python", "-m", "workers.general_worker"]
