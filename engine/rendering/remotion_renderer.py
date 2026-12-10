@@ -57,7 +57,8 @@ def _source_digest() -> str:
 
 
 def bundle_dir() -> Path:
-    return Path(get_settings().data_dir) / "bundles"
+    """Absolute: remotion subprocesses run with the project dir as cwd."""
+    return Path(get_settings().data_dir).resolve() / "bundles"
 
 
 def prepare_bundle() -> Path:
