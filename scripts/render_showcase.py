@@ -33,7 +33,7 @@ from engine.rendering.profiles import normalise_profile
 from engine.showcase.loop_lore import SHOWCASE_NARRATION, SHOWCASE_SPECS
 
 
-def render_one(name: str, spec, base_dir: Path, profile: str) -> dict:
+def render_one(name: str, spec, base_dir: Path, profile: str, tone: str) -> dict:
     output_dir = base_dir / name
     narration_script = SHOWCASE_NARRATION.get(name)
     audio = plan_job_audio(
@@ -43,6 +43,7 @@ def render_one(name: str, spec, base_dir: Path, profile: str) -> dict:
         job_dir=output_dir,
         include_music=True,
         include_captions=True,
+        tone=tone,
     )
     mix_path = audio["mix"]["file"] if audio.get("mix") else None
     result = render_video_spec(
@@ -99,6 +100,9 @@ def render_one(name: str, spec, base_dir: Path, profile: str) -> dict:
         "probed": result["probed"],
         "narration_provider": audio["narration_provider"],
         "narration_segments": len(audio["segments"]),
+        "tone": audio["tone"],
+        "delivery_voice": audio["delivery_voice"],
+        "sync": audio["sync"],
         "captions": audio["captions"]["srt"] if audio.get("captions") else None,
         "technical_qa_passed": technical["passed"],
         "technical_failures": technical["failures"],
@@ -114,7 +118,12 @@ def main() -> int:
     parser.add_argument("--profile", default="standard")
     parser.add_argument("--base", default="data/showcase")
     parser.add_argument("--only", default=None, choices=sorted(SHOWCASE_SPECS))
+    parser.add_argument("--tone", default="energetic")
     args = parser.parse_args()
+
+    from engine.audio.tones import resolve_tone
+
+    resolve_tone(args.tone)
 
     profile = normalise_profile(args.profile)
     base_dir = REPO_ROOT / args.base
@@ -125,7 +134,7 @@ def main() -> int:
     for name in names:
         spec = SHOWCASE_SPECS[name]()
         print(f"Rendering showcase topic {name!r} ({profile})...", flush=True)
-        summary = render_one(name, spec, base_dir, profile)
+        summary = render_one(name, spec, base_dir, profile, args.tone)
         print(json.dumps(summary, indent=2), flush=True)
         if not summary["technical_qa_passed"]:
             all_ok = False
