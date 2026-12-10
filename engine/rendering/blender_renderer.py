@@ -86,10 +86,30 @@ def render_blender_scene(
         detail = (result.stderr or result.stdout)[-5000:]
         raise RuntimeError(f"Blender render failed for {scene.scene_id}: {detail}")
 
+    # Blender builds may emit frame sequences starting at 0 or 1. Discover
+    # the actual sequence instead of assuming a fixed first-frame index.
+    frame_files = sorted(frames_dir.glob("frame_*.png"))
+    if len(frame_files) != entry.duration_frames:
+        detail = (result.stderr or result.stdout)[-3000:]
+        raise RuntimeError(
+            f"Blender produced {len(frame_files)} of {entry.duration_frames} expected "
+            f"frames for {scene.scene_id}; output: {detail}"
+        )
+    try:
+        first_frame = int(frame_files[0].stem.rsplit("_", 1)[1])
+        frame_numbers = [int(path.stem.rsplit("_", 1)[1]) for path in frame_files]
+    except (IndexError, ValueError) as exc:
+        raise RuntimeError(f"Unexpected Blender frame filename for {scene.scene_id}") from exc
+    expected_numbers = list(range(first_frame, first_frame + entry.duration_frames))
+    if frame_numbers != expected_numbers:
+        raise RuntimeError(
+            f"Blender frame sequence is incomplete for {scene.scene_id}: {frame_numbers[:5]}"
+        )
+
     ffmpeg, _ = _tool_paths()
     encode = [
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-        "-framerate", str(spec_meta["fps"]), "-start_number", "0",
+        "-framerate", str(spec_meta["fps"]), "-start_number", str(first_frame),
         "-i", str(frames_dir / "frame_%04d.png"),
         "-frames:v", str(entry.duration_frames),
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
