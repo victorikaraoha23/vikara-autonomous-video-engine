@@ -16,6 +16,7 @@ from pathlib import Path
 from engine.animation.scene_spec import VideoSpec
 from engine.assets.library import AssetError, AssetLibrary
 from engine.assets.registry import AssetRequest, manifest_entry
+from engine.creative.brand import load_brand
 
 logger = logging.getLogger(__name__)
 
@@ -25,12 +26,13 @@ ASSET_ATTEMPTS = 3
 def collect_requests(spec: VideoSpec) -> list[AssetRequest]:
     """Scan a validated spec for asset needs (deduplicated by input hash)."""
     by_hash: dict[str, AssetRequest] = {}
+    palette = load_brand("loop_lore", "1").palette
     for scene in spec.scenes:
         if scene.type == "blender_3d":
             for obj in scene.objects:
                 key = {
                     "geometry": obj.geometry,
-                    "color": obj.color,
+                    "color": palette.hex_of(obj.color_role),
                     "scale": obj.scale,
                 }
                 request = AssetRequest(type="geometry", key=key, scene_ids=[scene.scene_id])

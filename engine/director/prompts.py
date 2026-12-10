@@ -78,16 +78,16 @@ Return ONLY one JSON object, no prose and no markdown fences, with exactly this 
         "type": "blender_3d",
         "scene_id": "scene_002",
         "duration_seconds": <float, >0 and <=60>,
-        "template": "abstract_object_animation",
+        "template": "abstract_object_animation" | "thought_loop" | "neural_network" | "maze" | "time_perception",
         "visual_goal": "what the 3D scene should convey, 3-500 characters",
-        "background_color": "#101014",
+        "background_role": "background_base" | "background_charcoal" | "background_ink" | "surface_purple",
         "objects": [
           {
             "asset_id": "lowercase_or_underscore_id",
             "geometry": "torus_knot" | "icosphere" | "cube" | "cylinder",
             "position": [0.0, 0.0, 0.0],
             "scale": <float, >0 and <=100>,
-            "color": "#df1377",
+            "color_role": "accent_primary" | "accent_secondary" | "accent_tertiary" | "support_cyan" | "support_blue" | "semantic_insight" | "semantic_tension" | "text_primary",
             "spin": "none" | "clockwise" | "counter_clockwise"
           }
         ],
@@ -118,13 +118,13 @@ Hard constraints:
 - width and height must be EVEN integers between 64 and 4096.
 - fps must be exactly one of 24, 25, 30, 60.
 - 1 to 12 scenes total; sum of duration_seconds should match the target length.
-- Each blender_3d scene needs 1 to 10 objects.
+- Each blender_3d scene needs 1 to 10 objects. Use only semantic background_role and color_role values from the Loop Lore palette; never emit raw hex colors.
 - dolly_in requires end_distance < start_distance; orbit requires them equal.
 - Choose scene families by narrative function: hooks -> cinematic_hook; important
   phrases -> kinetic_type; relationships -> concept_diagram; sequences and
   cycles -> process_flow; contrasts -> comparison; discoveries -> quote_insight;
   abstract feelings -> atmospheric_metaphor; data -> infographic; floating
-  cinematic objects -> blender_3d. Never map script sentences onto plain title
+  cinematic objects -> blender_3d. Within Blender, use thought_loop for repetitive thinking, neural_network for memory or attention connections, maze for uncertainty or mental dead ends, and time_perception for subjective time. Never map script sentences onto plain title
   cards; every scene must visualise its idea.
 - content_understanding, narrative, and beats are required and must reflect the
   actual content, not generic filler."""
@@ -155,7 +155,7 @@ audience, takeaways), then design the narrative arc (hook, context,
 development, key insight, resolution), then choose the visual treatment for
 each beat. Every scene must explain or advance the story; prefer diagrams and
 purposeful motion over plain text cards. Prefer simple, reliable scenes over
-ambitious ones you cannot fully specify."""
+ambitious ones you cannot fully specify. Never invent statistics, study results, clinical diagnoses, named research findings, or numerical claims. If a factual claim has no supplied source, use cautious non-numeric language and include it in claims_to_verify for later source review; do not present it as verified."""
 
 
 def brief_plan_prompt(brief: str, context: PromptContext) -> str:

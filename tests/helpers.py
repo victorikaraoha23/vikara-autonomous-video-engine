@@ -76,7 +76,7 @@ def valid_plan(**overrides) -> dict:
                         "preset": "cinematic_dark",
                         "key_light_energy": 1000.0,
                     },
-                    "render": {"engine": "CYCLES", "samples": 8},
+                    "render": {"engine": "BLENDER_WORKBENCH", "samples": 1},
                 },
             ],
         },

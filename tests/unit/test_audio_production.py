@@ -164,3 +164,39 @@ class TestPlanJobAudio:
             _spec([1.5]), None, "job_a7", tmp_path, provider=None
         )
         assert manifest["mix"]["duration_seconds"] == pytest.approx(1.5, abs=0.2)
+
+
+    def test_scene_semantics_generate_synchronized_sfx(self, tmp_path: Path):
+        spec = VideoSpec.model_validate(
+            {
+                "title": "Psychology",
+                "width": 320,
+                "height": 568,
+                "fps": 30,
+                "scenes": [
+                    {
+                        "type": "cinematic_hook",
+                        "scene_id": "scene_001",
+                        "duration_seconds": 1.5,
+                        "headline": "Your thoughts repeat",
+                    },
+                    {
+                        "type": "quote_insight",
+                        "scene_id": "scene_002",
+                        "duration_seconds": 1.5,
+                        "quote": "Notice the loop.",
+                    },
+                ],
+            }
+        )
+        manifest = plan_job_audio(
+            spec,
+            "Your mind repeats a thought. You can interrupt the loop.",
+            "job_sfx",
+            tmp_path,
+            provider=FakeTTS(),
+        )
+        assert len(manifest["sound_effects"]) >= 3
+        assert all(effect["status"] == "validated" for effect in manifest["sound_effects"])
+        assert manifest["mix"]["sound_effects"] == len(manifest["sound_effects"])
+        assert all(effect["start_seconds"] >= 0 for effect in manifest["sound_effects"])

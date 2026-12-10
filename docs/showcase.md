@@ -40,11 +40,14 @@ Output per topic under `data/showcase/<topic>/` (not committed):
   `VIKARA_DIRECTOR_PROVIDER` configured, the creative report documents that
   the AI review was skipped and provides frames + contact sheet for human
   review. The vision path itself is covered by tests with provider fakes.
-- **Audio**: no narration/music provider configured in the sandbox, so
-  showcase renders are silent; narration, mixing, and captions run in the
-  normal pipeline when providers are configured.
-- **2D only**: the showcase uses the motion-graphics families. Blender scenes
-  render with `BLENDER_WORKBENCH` in CPU environments; `CYCLES` needs a GPU.
+- **Audio**: these committed reference showcase runs were rendered without a
+  narration/music provider and are silent. They do not demonstrate the newer
+  production quality profile. Production jobs now require narration, music,
+  SRT/VTT captions, burned-in captions, and synchronized procedural SFX.
+- **2D showcase**: the committed examples use Remotion families only. The
+  engine now includes trusted Blender templates for thought loops, neural
+  networks, mazes, and time perception, but those templates still require
+  local Blender render and visual inspection before production approval.
 
 ## Brand consistency
 

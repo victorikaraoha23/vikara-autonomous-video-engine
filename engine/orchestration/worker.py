@@ -324,6 +324,17 @@ class Worker:
             include_music=request.get("include_music", True),
             include_captions=request.get("include_captions", True),
         )
+        quality_profile = request.get("quality_profile", "standard")
+        if quality_profile == "production":
+            voiced = [s for s in manifest["segments"] if s.get("status") == "validated"]
+            if not voiced:
+                raise PermanentJobError(
+                    "Production profile requires validated narration; configure a TTS provider and narration script."
+                )
+            if not manifest.get("music") or manifest["music"].get("status") != "validated":
+                raise PermanentJobError("Production profile requires a validated music bed.")
+            if not manifest.get("captions") or manifest["captions"].get("status") != "validated":
+                raise PermanentJobError("Production profile requires generated SRT/VTT captions.")
         manifest_path = Path(job_dir(job.id)) / "audio" / "manifest.json"
         self.stages.mark_completed(job.id, "audio", output_file=str(manifest_path))
         self.jobs.add_event(
@@ -356,12 +367,18 @@ class Worker:
         profile = normalise_profile(
             (job.request or {}).get("render_profile", self.settings.render_profile)
         )
+        request = job.request or {}
+        quality_profile = request.get("quality_profile", "standard")
+        captions_path = Path(job_dir(job.id)) / "captions.srt"
+        if quality_profile == "production" and not captions_path.is_file():
+            raise PermanentJobError("Production profile requires captions.srt before rendering.")
         with stage_timer("render"):
             result = render_video_spec(
                 spec,
                 job_dir(job.id),
                 checkpoint=DbCheckpoint(job.id, self),
                 audio_path=audio_path,
+                captions_path=captions_path if captions_path.is_file() else None,
                 render_profile=profile,
             )
         self._check_cancel(job.id)
@@ -387,11 +404,14 @@ class Worker:
         if audio_manifest_path.exists():
             audio_manifest = json.loads(audio_manifest_path.read_text(encoding="utf-8"))
 
+        quality_profile = request.get("quality_profile", "standard")
         technical = run_technical_qa(
             spec,
             output_dir,
             audio_manifest=audio_manifest,
             include_captions=request.get("include_captions", True),
+            require_audio=quality_profile == "production",
+            require_burned_captions=quality_profile == "production",
         )
         technical_path = qa_dir / "technical_report.json"
         technical_path.write_text(json.dumps(technical, indent=2), encoding="utf-8")
@@ -424,9 +444,14 @@ class Worker:
         review = None
         response = None
         scorecard = None
+        if provider is None and quality_profile == "production":
+            raise PermanentJobError(
+                "Production profile requires creative QA with a vision-capable provider; enable qa_creative_review."
+            )
         if provider is not None:
             review, response = run_creative_review(
-                provider, spec, audio_manifest.get("segments", []), frames=frames
+                provider, spec, audio_manifest.get("segments", []), frames=frames,
+                audio_context={**audio_manifest, "technical_report": technical},
             )
             scorecard = compute_scorecard(review)
         creative_path = qa_dir / "creative_report.json"
@@ -446,8 +471,8 @@ class Worker:
             creative_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
         findings = [f.issue for f in review.findings] if review is not None else []
-        needs_human_review = review is not None and not review.passed
-        if review is not None and not review.passed and findings:
+        needs_human_review = scorecard is None or not scorecard.accepted
+        if review is not None and scorecard is not None and not scorecard.accepted and findings:
             triage = classify_findings(review.findings, spec)
             action = next_revision_action(triage)
             if qa_budget <= 0:
@@ -539,23 +564,33 @@ class Worker:
                 return
 
         self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
-        if review is not None:
-            if review.passed:
-                METRICS.observe_qa("accepted", scorecard.overall if scorecard else None)
-            else:
-                METRICS.observe_qa("human_review", scorecard.overall if scorecard else None)
+        if scorecard is not None:
+            METRICS.observe_qa(
+                "accepted" if scorecard.accepted else "human_review",
+                scorecard.overall,
+            )
         self.jobs.add_event(
             job.id, "qa_completed", stage="qa",
             detail={
                 "technical": "pass",
                 "creative": (
-                    "pass" if review is not None and review.passed
+                    "pass" if scorecard is not None and scorecard.accepted
                     else "fail" if review is not None else "skipped"
                 ),
                 "needs_human_review": needs_human_review,
                 "sampled_frames": len(frames),
             },
         )
+
+        if quality_profile == "production" and (scorecard is None or not scorecard.accepted):
+            reasons = scorecard.reasons if scorecard is not None else ["creative review was not performed"]
+            self.jobs.add_event(
+                job.id, "qa_human_review_required", stage="qa",
+                detail={"reasons": reasons, "sampled_frames": len(frames)},
+            )
+            raise PermanentJobError(
+                "Production creative QA did not pass: " + "; ".join(reasons)
+            )
 
         completed = self.jobs.transition(
             job.id, "completed", stage="packaging",

@@ -1,15 +1,15 @@
-"""QA upgrade tests: scorecard policy, contact sheet, vision frame review."""
+"""QA upgrade tests: fail-closed scorecard, temporal frame review, contact sheets."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
+import subprocess
 
 import pytest
+from pydantic import ValidationError
 
 from engine.qa.contact_sheet import build_contact_sheet
 from engine.qa.creative import (
-    CreativeFinding,
     CreativeReview,
     compute_scorecard,
     run_creative_review,
@@ -28,7 +28,7 @@ def review(**overrides) -> CreativeReview:
             "motion_quality": 87,
             "storytelling_relevance": 91,
             "scene_variety": 86,
-            "audio_quality": 90,
+            "audio_delivery_integrity": 90,
             "caption_quality": 89,
             "technical_integrity": 93,
         },
@@ -81,12 +81,28 @@ class TestScorecard:
         assert card.accepted
         assert card.blocking_findings == []
 
-    def test_missing_categories_default_to_threshold(self):
+    def test_missing_categories_fail_closed(self):
         card = compute_scorecard(review(categories={}))
-        assert all(score == 80 for score in card.categories.values())
-        assert card.overall == 80
+        assert all(score == 0 for score in card.categories.values())
+        assert card.overall == 0
         assert not card.accepted
-        assert any("below 85" in reason for reason in card.reasons)
+        assert any("missing category scores" in reason for reason in card.reasons)
+
+    def test_plan_only_review_cannot_pass_production_gate(self):
+        card = compute_scorecard(review(frames_reviewed=False))
+        assert not card.accepted
+        assert any("vision-capable provider" in reason for reason in card.reasons)
+
+    @pytest.mark.parametrize("score", [-1, 101, 1.5, True])
+    def test_invalid_category_score_rejected(self, score):
+        categories = review().categories
+        categories["composition"] = score
+        with pytest.raises(ValidationError):
+            CreativeReview.model_validate({
+                "passed": True,
+                "categories": categories,
+                "findings": [],
+            })
 
 
 class TestVisionReview:
@@ -114,7 +130,7 @@ class TestVisionReview:
         review_result, _ = run_creative_review(provider, valid_plan_spec(), [], frames=frames)
         assert review_result.frames_reviewed is True
 
-    def test_text_only_fallback_for_non_vision_provider(self, tmp_path):
+    def test_text_only_fallback_is_not_marked_as_visual_review(self, tmp_path):
         frame = tmp_path / "scene_001.jpg"
         frame.write_bytes(b"fake-jpeg")
         review_result, _ = run_creative_review(
@@ -151,21 +167,24 @@ def valid_plan_spec():
 
 
 class TestContactSheet:
-    def test_builds_tiled_sheet(self, tmp_path):
+    @staticmethod
+    def _frames(tmp_path, count):
         from static_ffmpeg import run
 
         ffmpeg, _ = run.get_or_fetch_platform_executables_else_raise()
-        import subprocess
-
         frames = []
-        for index in range(6):
+        for index in range(count):
             frame = tmp_path / f"f{index}.jpg"
             subprocess.run(
                 [ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i",
-                 f"color=black:s=270x480", "-frames:v", "1", str(frame)],
+                 "color=black:s=270x480", "-frames:v", "1", str(frame)],
                 check=True, capture_output=True,
             )
             frames.append(frame)
+        return frames, ffmpeg
+
+    def test_builds_tiled_sheet(self, tmp_path):
+        frames, ffmpeg = self._frames(tmp_path, 6)
         sheet = build_contact_sheet(frames, tmp_path / "sheet.jpg", columns=4)
         assert sheet is not None and sheet.exists()
         probe = subprocess.run(
@@ -174,20 +193,7 @@ class TestContactSheet:
         assert "1080" in probe.stderr or "Video:" in probe.stderr
 
     def test_pads_partial_grid(self, tmp_path):
-        from static_ffmpeg import run
-
-        ffmpeg, _ = run.get_or_fetch_platform_executables_else_raise()
-        import subprocess
-
-        frames = []
-        for index in range(5):
-            frame = tmp_path / f"f{index}.jpg"
-            subprocess.run(
-                [ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", "color=black:s=270x480",
-                 "-frames:v", "1", str(frame)],
-                check=True, capture_output=True,
-            )
-            frames.append(frame)
+        frames, _ = self._frames(tmp_path, 5)
         sheet = build_contact_sheet(frames, tmp_path / "sheet5.jpg", columns=4)
         assert sheet is not None and sheet.exists()
 
@@ -195,19 +201,6 @@ class TestContactSheet:
         assert build_contact_sheet([], tmp_path / "none.jpg") is None
 
     def test_no_filler_left_behind(self, tmp_path):
-        from static_ffmpeg import run
-
-        ffmpeg, _ = run.get_or_fetch_platform_executables_else_raise()
-        import subprocess
-
-        frames = []
-        for index in range(3):
-            frame = tmp_path / f"f{index}.jpg"
-            subprocess.run(
-                [ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", "color=black:s=270x480",
-                 "-frames:v", "1", str(frame)],
-                check=True, capture_output=True,
-            )
-            frames.append(frame)
+        frames, _ = self._frames(tmp_path, 3)
         build_contact_sheet(frames, tmp_path / "sheet3.jpg", columns=4)
         assert not (tmp_path / "_filler.jpg").exists()

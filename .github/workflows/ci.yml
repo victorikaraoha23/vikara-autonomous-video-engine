@@ -29,7 +29,7 @@ jobs:
           cache: npm
           cache-dependency-path: remotion/package-lock.json
       - name: Install rendering dependencies
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg blender
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg blender libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxfixes3 libxkbcommon0
       - name: Install Python dependencies
         run: python -m pip install -r requirements-dev.txt
       - name: Install Remotion dependencies

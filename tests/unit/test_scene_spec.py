@@ -82,4 +82,27 @@ def test_rejects_scene_id_format():
 
 def test_rejects_bad_color():
     with pytest.raises(ValidationError):
-        BlenderScene.model_validate(_blender(objects=[{"asset_id": "o", "color": "red"}]))
+        BlenderScene.model_validate(_blender(objects=[{"asset_id": "o", "color_role": "hot_pink"}]))
+
+
+
+def test_legacy_raw_blender_colors_do_not_override_brand_roles():
+    scene = BlenderScene.model_validate(
+        _blender(
+            background_color="#ff0000",
+            objects=[{"asset_id": "o", "color": "#00ff00"}],
+        )
+    )
+    assert scene.background_role == "background_base"
+    assert scene.objects[0].color_role == "accent_primary"
+    assert scene.background_color == "#ff0000"
+    assert scene.objects[0].color == "#00ff00"
+
+
+@pytest.mark.parametrize(
+    "template",
+    ["abstract_object_animation", "thought_loop", "neural_network", "maze", "time_perception"],
+)
+def test_accepts_trusted_blender_hero_templates(template):
+    scene = BlenderScene.model_validate(_blender(template=template))
+    assert scene.template == template

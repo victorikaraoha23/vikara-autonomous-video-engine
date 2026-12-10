@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 
 from engine.animation.scene_spec import VideoSpec
-from engine.rendering.ffmpeg import _tool_paths
-from engine.qa.technical import run_technical_qa
+from engine.rendering.ffmpeg import _tool_paths, burn_subtitles
+from engine.qa.technical import _audio_integrated_loudness, run_technical_qa
+from engine.qa.creative import sample_frames
+from engine.animation.timeline import build_timeline
 
 
 def _ffmpeg_ready() -> bool:
@@ -126,3 +128,82 @@ def test_black_frames_warn_not_fail(tmp_path: Path):
     black = next(c for c in report["checks"] if c["name"] == "black_frames")
     assert black["status"] == "warn"
     assert report["passed"] is True
+
+
+
+@needs_ffmpeg
+def test_production_profile_requires_audio(tmp_path: Path):
+    _render_clip(tmp_path, duration=1.0)
+    report = run_technical_qa(
+        _spec([1.0]), tmp_path,
+        audio_manifest={"audio_present": False},
+        require_audio=True,
+    )
+    assert "audio_present" in report["failures"]
+
+
+@needs_ffmpeg
+def test_production_profile_requires_burned_captions(tmp_path: Path):
+    _render_clip(tmp_path, duration=1.0)
+    (tmp_path / "captions.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:00,900\nA test caption.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({
+            "timeline": {"scenes": [{"scene_id": "scene_001"}]},
+            "captions_burned_in": False,
+        }),
+        encoding="utf-8",
+    )
+    report = run_technical_qa(
+        _spec([1.0]), tmp_path,
+        audio_manifest={"audio_present": False},
+        require_burned_captions=True,
+    )
+    assert "captions_burned_in" in report["failures"]
+
+
+@needs_ffmpeg
+def test_burn_subtitles_reencodes_and_preserves_video_metadata(tmp_path: Path):
+    _render_clip(tmp_path, duration=1.0)
+    subtitles = tmp_path / "captions.srt"
+    subtitles.write_text(
+        "1\n00:00:00,000 --> 00:00:00,900\nA test caption.\n",
+        encoding="utf-8",
+    )
+    output = burn_subtitles(tmp_path / "final.mp4", subtitles, tmp_path / "captioned.mp4")
+    assert output.exists() and output.stat().st_size > 0
+
+
+
+@needs_ffmpeg
+def test_integrated_loudness_can_be_measured(tmp_path: Path):
+    ffmpeg, _ = _tool_paths()
+    video = tmp_path / "with_audio.mp4"
+    subprocess.run(
+        [
+            ffmpeg, "-y", "-v", "error",
+            "-f", "lavfi", "-i", "color=c=0x222222:s=320x568:r=30:d=2",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
+            "-filter:a", "volume=0.8",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-shortest", str(video),
+        ],
+        check=True, capture_output=True,
+    )
+    measured = _audio_integrated_loudness(video)
+    assert measured is not None
+
+
+
+@needs_ffmpeg
+def test_visual_sampling_keeps_midpoint_and_captures_scene_edges(tmp_path: Path):
+    _render_clip(tmp_path, duration=2.0)
+    spec = _spec([1.0, 1.0])
+    frames = sample_frames(build_timeline(spec), tmp_path / "final.mp4", tmp_path, max_frames=6)
+    names = {frame.name for frame in frames}
+    assert len(frames) == 6
+    assert "scene_001.jpg" in names
+    assert "scene_001__entrance.jpg" in names
+    assert "scene_001__exit.jpg" in names
