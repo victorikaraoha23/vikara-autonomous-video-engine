@@ -10,9 +10,7 @@ from api.app.core.logging import configure_logging
 from api.app.dependencies.auth import require_api_key, verify_download_access
 from api.app.dependencies.db import ensure_database, get_job_repository
 from api.app.routes import assets, health, jobs
-from engine.database.repositories import JobRepository, WebhookDeliveryRepository
-from engine.database.session import create_all, get_engine
-from engine.delivery.webhooks import WebhookDispatcher
+from engine.database.repositories import JobRepository
 
 
 @asynccontextmanager
@@ -20,27 +18,28 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
     ensure_database()
-    create_all(get_engine())
-    dispatcher = WebhookDispatcher(
-        WebhookDeliveryRepository(),
-        secret=settings.signing_secret,
-        timeout_seconds=settings.webhook_timeout_seconds,
-        max_attempts=settings.webhook_max_attempts,
-        poll_interval_seconds=settings.webhook_poll_interval_seconds,
-    )
-    dispatcher_thread = threading.Thread(
-        target=dispatcher.run, name="webhook-dispatcher", daemon=True
-    )
-    dispatcher_thread.start()
+
+    worker = None
+    worker_thread = None
+    if settings.inline_worker:
+        from engine.orchestration.worker import Worker
+
+        worker = Worker()
+        worker_thread = threading.Thread(
+            target=worker.run, name="inline-video-worker", daemon=True
+        )
+        worker_thread.start()
     try:
         yield
     finally:
-        dispatcher.stop()
-        dispatcher_thread.join(timeout=5)
+        if worker is not None:
+            worker.stop()
+        if worker_thread is not None:
+            worker_thread.join(timeout=30)
 
 
 app = FastAPI(
-    title="Vikara Autonomous Video Engine",
+    title="OpenMontage Autonomous Video Engine",
     version=get_settings().app_version,
     lifespan=lifespan,
 )
@@ -59,13 +58,18 @@ def legacy_health():
 def legacy_create_job(
     payload: jobs.CreateJobRequest,
     repo: JobRepository = Depends(get_job_repository),
+    auth: None = Depends(require_api_key),
 ):
-    return jobs.create_job(payload, repo, require_api_key())
+    return jobs.create_job(payload, repo, auth)
 
 
 @app.get("/jobs/{job_id}", include_in_schema=False)
-def legacy_get_job(job_id: str, repo: JobRepository = Depends(get_job_repository)):
-    return jobs.get_job(job_id, repo, require_api_key())
+def legacy_get_job(
+    job_id: str,
+    repo: JobRepository = Depends(get_job_repository),
+    auth: None = Depends(require_api_key),
+):
+    return jobs.get_job(job_id, repo, auth)
 
 
 @app.get("/jobs/{job_id}/video", include_in_schema=False)
