@@ -11,7 +11,6 @@ from engine.database.repositories import WebhookDeliveryRepository
 from engine.database.session import create_all, get_engine, session_scope
 from engine.delivery.signing import signature_for
 from engine.delivery.webhooks import (
-    BACKOFF_CAP_SECONDS,
     WebhookDispatcher,
     deliver_webhook,
     schedule_callback,
