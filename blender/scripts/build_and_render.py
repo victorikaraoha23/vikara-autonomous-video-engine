@@ -49,8 +49,8 @@ def brand_material(name: str, role: str, palette: dict[str, str]):
     material.use_nodes = True
     bsdf = material.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = resolve_brand_color(role, palette, "#df1377")
-    bsdf.inputs["Metallic"] = 0.35
-    bsdf.inputs["Roughness"] = 0.28
+    bsdf.inputs["Metallic"].default_value = 0.35
+    bsdf.inputs["Roughness"].default_value = 0.28
     return material
 
 
