@@ -174,7 +174,7 @@ def test_dispatcher_delivers_and_marks_delivered(repo: WebhookDeliveryRepository
         seen["body"] = request.content
         return httpx.Response(200)
 
-    schedule_callback(repo, "job_x1", CALLBACK_URL, PAYLOAD, allow_private_networks=True)
+    schedule_callback(repo, "job_x1", CALLBACK_URL, PAYLOAD, allow_private_networks=True, allowed_hosts={"n8n.example.com"})
     dispatcher = WebhookDispatcher(
         repo,
         secret=SECRET,
@@ -233,6 +233,7 @@ def test_dispatcher_recovers_abandoned_sending_delivery(repo: WebhookDeliveryRep
         repo,
         transport=httpx.MockTransport(lambda request: httpx.Response(200)),
         allow_private_networks=True,
+        allowed_hosts={"n8n.example.com"},
     )
     assert dispatcher.run_once() == 1
     assert repo.get(delivery_id).status == "delivered"
