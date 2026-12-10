@@ -95,7 +95,8 @@ def normalise_clip(
                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps},"
                    "format=yuv420p",
             "-an",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-c:v", "libx264", "-preset", "slow", "-crf", "17",
+            "-profile:v", "high", "-level", "4.0",
             str(output_path),
         ],
         capture_output=True, text=True, timeout=1800,
@@ -166,6 +167,7 @@ def mux_audio(video_path: Path, audio_path: Path, output_path: Path) -> Path:
             "-i", str(audio_path),
             "-map", "0:v:0", "-map", "1:a:0",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
             str(output_path),
         ],
         capture_output=True, text=True, timeout=1800,

@@ -76,6 +76,7 @@ def render_typography_scene(
         [
             "npx", "remotion", "render", "src/index.ts", "SceneClip",
             str(output_path), "--props", str(props_path), "--log", "error",
+            "--crf", "16",
         ]
     )
     if not output_path.exists():
