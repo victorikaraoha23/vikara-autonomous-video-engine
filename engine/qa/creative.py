@@ -25,6 +25,17 @@ logger = logging.getLogger(__name__)
 
 REVIEW_ATTEMPTS = 2
 
+_INTENT_FIELDS = ("visual_goal", "headline", "phrase", "quote", "label", "title")
+
+
+def scene_intent(scene: object) -> str:
+    """Human-readable intent for any scene family."""
+    for field in _INTENT_FIELDS:
+        value = getattr(scene, field, None)
+        if isinstance(value, str) and value.strip():
+            return value
+    return getattr(scene, "scene_id", "")
+
 
 class CreativeQaError(Exception):
     """The creative reviewer could not produce a parseable verdict."""
@@ -82,10 +93,7 @@ def run_creative_review(
                 "scene_id": scene.scene_id,
                 "type": scene.type,
                 "duration_seconds": scene.duration_seconds,
-                "intent": (
-                    scene.visual_goal if scene.type == "blender_3d"
-                    else scene.title
-                ),
+                "intent": scene_intent(scene),
                 "narration": narration_by_scene.get(scene.scene_id, ""),
             }
         )

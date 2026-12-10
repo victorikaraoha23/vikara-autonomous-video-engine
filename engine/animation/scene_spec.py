@@ -4,6 +4,17 @@ from typing import Literal, Union
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from engine.animation.families import (
+    AtmosphericMetaphorScene,
+    CinematicHookScene,
+    ComparisonScene,
+    ConceptDiagramScene,
+    InfographicScene,
+    KineticTypeScene,
+    ProcessFlowScene,
+    QuoteInsightScene,
+)
+
 SUPPORTED_FPS = {24, 25, 30, 60}
 MAX_SCENES = 60
 MAX_SCENE_DURATION_SECONDS = 60.0
@@ -71,7 +82,18 @@ class BlenderScene(BaseModel):
     render: BlenderRenderSettings = BlenderRenderSettings()
 
 
-Scene = Union[TypographyScene, BlenderScene]
+Scene = Union[
+    TypographyScene,
+    BlenderScene,
+    CinematicHookScene,
+    KineticTypeScene,
+    ConceptDiagramScene,
+    ProcessFlowScene,
+    ComparisonScene,
+    QuoteInsightScene,
+    AtmosphericMetaphorScene,
+    InfographicScene,
+]
 
 
 class VideoSpec(BaseModel):

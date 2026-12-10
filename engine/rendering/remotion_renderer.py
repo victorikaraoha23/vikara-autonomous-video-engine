@@ -6,7 +6,8 @@ import logging
 import subprocess
 from pathlib import Path
 
-from engine.animation.scene_spec import TypographyScene
+from engine.animation.families import REMOTION_FAMILY_TYPES
+from engine.animation.scene_spec import Scene, TypographyScene
 from engine.animation.timeline import TimelineEntry
 from engine.config import get_settings
 
@@ -48,14 +49,24 @@ def _run_remotion(command: list[str]) -> None:
         raise RuntimeError((result.stderr or result.stdout)[-5000:])
 
 
-def render_typography_scene(
-    scene: TypographyScene,
+def composition_for(scene: Scene) -> str:
+    """Map a validated scene to its Remotion composition id."""
+    if isinstance(scene, TypographyScene):
+        return "SceneClip"
+    if scene.type in REMOTION_FAMILY_TYPES:
+        return "FamilyScene"
+    raise ValueError(f"Scene {scene.scene_id} is not a Remotion scene")
+
+
+def render_remotion_scene(
+    scene: Scene,
     entry: TimelineEntry,
     spec_meta: dict,
     output_path: Path,
 ) -> Path:
-    """Render one validated typography scene via the SceneClip composition."""
+    """Render one validated 2D scene via its composition."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    composition = composition_for(scene)
     props_path = output_path.parent / f"{scene.scene_id}_props.json"
     props_path.write_text(
         json.dumps(
@@ -74,7 +85,7 @@ def render_typography_scene(
     )
     _run_remotion(
         [
-            "npx", "remotion", "render", "src/index.ts", "SceneClip",
+            "npx", "remotion", "render", "src/index.ts", composition,
             str(output_path), "--props", str(props_path), "--log", "error",
             "--crf", "16",
         ]
@@ -82,3 +93,13 @@ def render_typography_scene(
     if not output_path.exists():
         raise RuntimeError(f"Remotion produced no output for {scene.scene_id}")
     return output_path
+
+
+def render_typography_scene(
+    scene: TypographyScene,
+    entry: TimelineEntry,
+    spec_meta: dict,
+    output_path: Path,
+) -> Path:
+    """Backwards-compatible alias for the legacy typography composition."""
+    return render_remotion_scene(scene, entry, spec_meta, output_path)

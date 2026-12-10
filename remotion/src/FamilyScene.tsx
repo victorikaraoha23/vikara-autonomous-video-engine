@@ -1,0 +1,218 @@
+import React from "react";
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { ensureBrandFonts } from "./brand/fonts";
+import { brand, color, fontStack } from "./brand/tokens";
+import { AtmosphericBackground } from "./components/backgrounds";
+import { BrandMark, CaptionBlock, FadeThrough, SafeAreaFrame, SceneProgress } from "./components/brand-elements";
+import { CircularProcess, ConceptDiagram, FeedbackLoop } from "./components/diagrams";
+import { ComparisonPanel, InsightPanel, MetricCard, ScaleComparison, StepSequence } from "./components/infographics";
+import { AbstractOrbit, FloatingParticles, GeometricShapes, LayeredWaves, LightRays } from "./components/atmosphere";
+import { SceneTransition, type TransitionName } from "./components/transitions";
+import { CinematicTitle, KineticText, PullQuote } from "./components/typography";
+import { entranceProgress, exitProgress } from "./lib/motion";
+
+export type FamilySceneProps = {
+  scene: Record<string, unknown> & {
+    scene_id: string;
+    type: string;
+    duration_seconds: number;
+    transition_in: string;
+    transition_out: string;
+  };
+  fps: number;
+  width: number;
+  height: number;
+};
+
+function Motif({ motif }: { motif: string }) {
+  if (motif === "waves") return <LayeredWaves />;
+  if (motif === "orbit") return <AbstractOrbit />;
+  if (motif === "light_rays") return <LightRays />;
+  if (motif === "geometric") return <GeometricShapes />;
+  return <FloatingParticles />;
+}
+
+function FamilyBody({ scene }: { scene: FamilySceneProps["scene"] }) {
+  const frame = useCurrentFrame();
+  const { durationInFrames, fps } = useVideoConfig();
+  const settle = Math.min(entranceProgress(frame, fps), exitProgress(frame, durationInFrames, fps));
+  const titleStyle = {
+    fontFamily: fontStack(brand.typography.display),
+    fontWeight: brand.typography.weights.heading,
+    fontSize: brand.typography.scale.title,
+    lineHeight: brand.typography.line_heights.title,
+    color: color("text_primary"),
+    textAlign: "center" as const,
+    marginBottom: 48,
+    opacity: settle,
+  };
+  const labelStyle = {
+    fontFamily: fontStack(brand.typography.text),
+    fontWeight: brand.typography.weights.label,
+    fontSize: brand.typography.scale.label,
+    color: color("text_secondary"),
+    textAlign: "center" as const,
+    marginTop: 40,
+    opacity: settle,
+  };
+
+  switch (scene.type) {
+    case "cinematic_hook":
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", padding: 90 }}>
+          <Motif motif={String(scene.motif ?? "particles")} />
+          <div style={{ zIndex: 2, textAlign: "center" }}>
+            <CinematicTitle text={String(scene.headline)} />
+            {scene.kicker ? (
+              <div style={{ ...labelStyle, marginTop: 34 }}>{String(scene.kicker)}</div>
+            ) : null}
+          </div>
+        </AbsoluteFill>
+      );
+    case "kinetic_type":
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", padding: 90 }}>
+          {scene.motif === "waves" ? <LayeredWaves /> : scene.motif === "orbit" ? <AbstractOrbit /> : null}
+          <div style={{ zIndex: 2, width: "100%", display: "flex", justifyContent: "center" }}>
+            <KineticText phrase={String(scene.phrase)} emphasis={(scene.emphasis as string[]) ?? []} />
+          </div>
+        </AbsoluteFill>
+      );
+    case "concept_diagram":
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
+          {scene.title ? <div style={{ ...titleStyle, position: "absolute", top: brand.composition.safe_area.top + 30 }}>{String(scene.title)}</div> : null}
+          <ConceptDiagram
+            nodes={scene.nodes as never}
+            edges={scene.edges as never}
+            layout={String(scene.layout)}
+          />
+        </AbsoluteFill>
+      );
+    case "process_flow":
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", padding: 80 }}>
+          {scene.title ? <div style={titleStyle}>{String(scene.title)}</div> : null}
+          {scene.loop ? (
+            <FeedbackLoop steps={scene.steps as string[]} />
+          ) : (
+            <div style={{ width: "100%", display: "flex", justifyContent: "center" }}>
+              <div style={{ width: "100%", maxWidth: 860 }}>
+                <StepSequence steps={scene.steps as string[]} />
+              </div>
+            </div>
+          )}
+        </AbsoluteFill>
+      );
+    case "comparison":
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", padding: 70 }}>
+          <div style={{ width: "100%" }}>
+            {scene.title ? <div style={titleStyle}>{String(scene.title)}</div> : null}
+            <div style={{ display: "flex", gap: 34 }}>
+              <ComparisonPanel
+                label={String((scene.left as Record<string, unknown>).label)}
+                points={((scene.left as Record<string, unknown>).points as string[]) ?? []}
+                accent={color("accent_primary")}
+                index={0}
+              />
+              <ComparisonPanel
+                label={String((scene.right as Record<string, unknown>).label)}
+                points={((scene.right as Record<string, unknown>).points as string[]) ?? []}
+                accent={color("support_cyan")}
+                index={2}
+              />
+            </div>
+            {scene.verdict ? <div style={labelStyle}>{String(scene.verdict)}</div> : null}
+          </div>
+        </AbsoluteFill>
+      );
+    case "quote_insight":
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", padding: 90 }}>
+          <FloatingParticles seed="quote" count={14} />
+          <div style={{ zIndex: 2, width: "100%", display: "flex", justifyContent: "center" }}>
+            {scene.kind === "quote" ? (
+              <PullQuote quote={String(scene.quote)} attribution={scene.attribution as string | undefined} />
+            ) : (
+              <div style={{ width: "100%" }}>
+                <InsightPanel quote={String(scene.quote)} attribution={scene.attribution as string | null} />
+              </div>
+            )}
+          </div>
+        </AbsoluteFill>
+      );
+    case "atmospheric_metaphor":
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
+          <Motif motif={String(scene.motif ?? "waves")} />
+          <div style={{ zIndex: 2, padding: "0 100px", textAlign: "center" }}>
+            <CinematicTitle text={String(scene.label)} size={brand.typography.scale.heading} />
+          </div>
+        </AbsoluteFill>
+      );
+    case "infographic":
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", padding: 80 }}>
+          <div style={{ width: "100%" }}>
+            {scene.headline ? <div style={titleStyle}>{String(scene.headline)}</div> : null}
+            <div style={{ display: "flex", flexDirection: "column", gap: 30 }}>
+              {(scene.metrics as Record<string, unknown>[]).map((metric, index) =>
+                (scene.metrics as Record<string, unknown>[]).length > 2 ? (
+                  <div key={index} style={{ display: "flex", gap: 30 }}>
+                    <MetricCard
+                      label={String(metric.label)}
+                      value={String(metric.value)}
+                      detail={metric.detail as string | null}
+                      index={index}
+                    />
+                  </div>
+                ) : (
+                  <div key={index} style={{ display: "flex", gap: 30 }}>
+                    <MetricCard
+                      label={String(metric.label)}
+                      value={String(metric.value)}
+                      detail={metric.detail as string | null}
+                      index={index}
+                    />
+                  </div>
+                ),
+              )}
+            </div>
+          </div>
+        </AbsoluteFill>
+      );
+    default:
+      return (
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
+          <div style={titleStyle}>Unsupported scene family</div>
+        </AbsoluteFill>
+      );
+  }
+}
+
+export const FamilyScene: React.FC<FamilySceneProps> = ({ scene }) => {
+  ensureBrandFonts();
+  const frame = useCurrentFrame();
+  const { durationInFrames, fps } = useVideoConfig();
+  const progress = frame / Math.max(1, durationInFrames);
+  const content = (
+    <FadeThrough>
+      <AbsoluteFill style={{ background: color("background_base") }}>
+        <AtmosphericBackground seed={scene.scene_id} />
+        <SafeAreaFrame>
+          <FamilyBody scene={scene} />
+        </SafeAreaFrame>
+        <BrandMark />
+        <SceneProgress progress={progress} />
+      </AbsoluteFill>
+    </FadeThrough>
+  );
+  return (
+    <SceneTransition kind={scene.transition_in as TransitionName} direction="in">
+      <SceneTransition kind={scene.transition_out as TransitionName} direction="out">
+        {content}
+      </SceneTransition>
+    </SceneTransition>
+  );
+};

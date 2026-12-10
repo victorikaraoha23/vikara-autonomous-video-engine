@@ -123,7 +123,7 @@ def test_worker_reuses_scene_checkpoints_on_retry(worker: Worker, monkeypatch):
     def explode(*args, **kwargs):
         raise AssertionError("renderer must not run when checkpoint exists")
 
-    monkeypatch.setattr(pipeline_module, "render_typography_scene", explode)
+    monkeypatch.setattr(pipeline_module, "render_remotion_scene", explode)
     claimed = repo.claim_next_queued(worker.worker_id)
     worker.process_job(claimed.id)
     finished = repo.get(job.id)
@@ -140,7 +140,7 @@ def test_worker_requeues_then_fails_after_budget(worker: Worker, monkeypatch):
         calls["n"] += 1
         raise RuntimeError("simulated renderer crash")
 
-    monkeypatch.setattr(pipeline_module, "render_typography_scene", flaky)
+    monkeypatch.setattr(pipeline_module, "render_remotion_scene", flaky)
 
     claimed = repo.claim_next_queued(worker.worker_id)
     worker.process_job(claimed.id)
@@ -178,7 +178,7 @@ def test_cancel_during_render(worker: Worker, monkeypatch):
     def render_first_then_cancel(*args, **kwargs):
         repo.request_cancel(claimed.id)
 
-    monkeypatch.setattr(pipeline_module, "render_typography_scene", render_first_then_cancel)
+    monkeypatch.setattr(pipeline_module, "render_remotion_scene", render_first_then_cancel)
     worker.process_job(claimed.id)
     finished = repo.get(claimed.id)
     assert finished.status == "cancelled"

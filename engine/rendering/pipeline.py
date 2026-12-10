@@ -4,7 +4,7 @@ import json
 import logging
 from pathlib import Path
 
-from engine.animation.scene_spec import BlenderScene, TypographyScene, VideoSpec
+from engine.animation.scene_spec import BlenderScene, Scene, VideoSpec
 from engine.animation.timeline import build_timeline, timeline_to_dict
 from engine.rendering.blender_renderer import render_blender_scene
 from engine.rendering.checkpoints import (
@@ -20,7 +20,8 @@ from engine.rendering.ffmpeg import (
     normalise_clip,
     probe,
 )
-from engine.rendering.remotion_renderer import remotion_version, render_typography_scene
+from engine.animation.scene_spec import Scene
+from engine.rendering.remotion_renderer import remotion_version, render_remotion_scene
 
 logger = logging.getLogger(__name__)
 
@@ -64,12 +65,12 @@ def render_video_spec(
                 }
                 continue
         try:
-            if isinstance(scene, TypographyScene):
-                render_typography_scene(scene, entry, meta, raw_clip)
-                renderer = f"remotion-{remotion_version()}"
-            elif isinstance(scene, BlenderScene):
+            if isinstance(scene, BlenderScene):
                 render_blender_scene(scene, entry, meta, raw_clip)
                 renderer = "blender"
+            elif isinstance(scene, Scene):
+                render_remotion_scene(scene, entry, meta, raw_clip)
+                renderer = f"remotion-{remotion_version()}"
             else:
                 raise ValueError(f"Unsupported scene type: {type(scene).__name__}")
         except Exception as exc:
