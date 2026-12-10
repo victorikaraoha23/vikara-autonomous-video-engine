@@ -9,22 +9,25 @@ OpenMontage is an autonomous video-production engine, not a social scheduler. It
 Brief / Script -> AI Director -> Validated VideoSpec
 Direct VideoSpec -----------------------> Validated VideoSpec
 Validated VideoSpec -> Assets -> Audio/captions -> Scene rendering
-Scene rendering -> Remotion typography + Blender 3D
-Render clips -> FFmpeg normalise / assemble / mux -> Technical QA
-Technical QA -> optional bounded AI creative review -> Final MP4 + manifests
-Final result -> API download / signed callback -> n8n
+Scene rendering -> Remotion motion-graphics families + Blender 3D
+Render clips -> FFmpeg normalise / assemble / mux -> Technical QA (blocking)
+Technical QA -> AI creative review + deterministic scorecard
+QA rejection -> revision system (targeted scene repair, then bounded replan)
+Accepted -> Final MP4 + manifests + metrics -> API download / signed callback -> n8n
 
 There is one rendering path: every brief or script goes through the director; a caller with a complete VideoSpec can bypass the model. The old fixed-duration script composition and deterministic sentence splitter have been removed because they bypassed asset preparation, audio, scene checkpoints and QA.
 
 ## Runtime responsibilities
 
-- api/ — FastAPI request validation, authentication, job status and artifact retrieval.
-- engine/director/ — provider adapters, prompts, storyboard parsing and Pydantic validation.
-- engine/animation/ — typed scene specification and deterministic timeline.
+- api/ — FastAPI request validation, authentication, job status, metrics and artifact retrieval.
+- engine/director/ — provider adapters, prompts, content understanding, storyboard parsing and Pydantic validation, plus the revision system (finding triage, targeted scene repair, audited attempts).
+- engine/creative/ — the versioned brand system: Loop Lore tokens, Visual Bible, export to the Remotion renderer.
+- engine/animation/ — typed scene families and specification, deterministic timeline.
 - engine/assets/ — asset planning, generation adapters, validation, deduplication and provenance.
 - engine/audio/ — optional narration, music, mixing and caption generation.
-- engine/rendering/ — Remotion/Blender scene renderers, FFmpeg assembly and scene checkpoints.
-- engine/qa/ — deterministic media checks and optional AI creative review.
+- engine/rendering/ — Remotion/Blender scene renderers with bundle reuse and render profiles, FFmpeg assembly, scene checkpoints.
+- engine/qa/ — deterministic media checks, vision-frame creative review, deterministic scorecard, contact sheets.
+- engine/observability/ — in-process stage/LLM/render/QA metrics, exposed at GET /v1/metrics and via structured logs.
 - engine/orchestration/ — durable job claiming, worker lifecycle, retries, cancellation and recovery.
 - engine/delivery/ — HMAC signing and independently retried callbacks.
 - workers/ — dedicated worker process entrypoint.

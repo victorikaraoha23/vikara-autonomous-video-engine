@@ -84,6 +84,20 @@ For production, set VIKARA_ENVIRONMENT=production, a 32+ character API key and s
 
 Use alembic upgrade head for schema changes. Production processes never call create_all; Alembic is the schema authority.
 
+## Brand system, scene families, QA and revision
+
+Visual output is governed by a versioned brand system: Loop Lore tokens (palette roles, typography, safe areas, motion, transitions) are the single source of truth for renderers, with fonts bundled locally. The director plans in eight validated scene families (hooks, kinetic type, concept diagrams, process flows, comparisons, quotes, atmospheric metaphors, infographics) instead of title cards.
+
+Technical QA is a blocking gate (H.264 High@4.1, yuv420p, +faststart). Optional AI creative review receives the actual rendered frames and a deterministic scorecard (no blocking findings, overall >= 85, every category >= 80) decides acceptance. Rejections trigger the revision system: findings are triaged and repaired at scene granularity first, with a bounded full replan as fallback and a full audit trail.
+
+Docs: [architecture](docs/architecture.md), [director](docs/director.md), [scene families](docs/scene-families.md), [QA](docs/qa.md), [revision](docs/revision.md), [observability](docs/observability.md), [testing](docs/testing.md), [showcase](docs/showcase.md).
+
+## Observability and render profiles
+
+GET /v1/metrics exposes in-process stage durations, LLM calls with purpose and token totals, per-renderer scene timings, and QA outcomes with score percentiles. Remotion bundles are built once per source state and reused across scene renders. Set VIKARA_RENDER_PROFILE (fast_preview / standard / high) or pass render_profile per job to trade intermediate render quality for speed; the delivery master is unaffected.
+
+The reference showcase (two Loop Lore topics rendered end-to-end with full QA artifacts) lives in docs/showcase.md and runs with python scripts/render_showcase.py.
+
 ## Scope boundaries and remaining infrastructure
 
 OpenMontage produces and validates video artifacts and exposes a job API. n8n orchestrates workflows and Buffer (or another publisher) distributes approved outputs. Platform-specific publishing logic does not belong in the rendering engine.
