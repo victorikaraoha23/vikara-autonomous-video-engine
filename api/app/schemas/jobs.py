@@ -15,7 +15,7 @@ class CreateJobRequest(BaseModel):
     target_seconds: float = Field(default=30.0, gt=0, le=600)
     include_music: bool = Field(default=True)
     include_captions: bool = Field(default=True)
-    title: str = Field(default="A short story", max_length=120)
+    title: str | None = Field(default=None, max_length=120)
     idempotency_key: str | None = Field(default=None, max_length=128)
     callback_url: str | None = Field(
         default=None,
