@@ -117,8 +117,8 @@ def test_worker_reuses_scene_checkpoints_on_retry(worker: Worker, monkeypatch):
     record = scenes.get_completed(job.id, "scene_001", input_hash)
     assert record is not None
 
-    repo.transition(job.id, "queued", stage="render", error=None)
-    repo.update(job.id, claimed_by=None)
+    repo.update(job.id, status="failed", claimed_by=None, heartbeat_at=None)
+    repo.transition(job.id, "queued", stage="render", error=None, attempts=0)
 
     def explode(*args, **kwargs):
         raise AssertionError("renderer must not run when checkpoint exists")
