@@ -64,7 +64,7 @@ Include callback_url in a job request. Configure:
 - VIKARA_PUBLIC_BASE_URL — public HTTPS origin of the engine.
 - VIKARA_WEBHOOK_ALLOWED_HOSTS — exact callback hostnames, e.g. ["n8n.example.com"].
 
-Production callback URLs must use HTTPS and match the allowlist. Private-network destinations are denied by default. Callbacks are HMAC-signed and retried independently. Completed-job callbacks receive absolute, short-lived signed result and video URLs generated fresh for each delivery attempt; those tokens are not stored in the callback queue. Failed/cancelled callbacks carry terminal status and error details.
+A non-empty exact-host allowlist is required in every environment. Production callback URLs must use HTTPS and match the allowlist. Private-network destinations are denied by default; only explicitly enable them for a trusted local n8n instance. Callbacks are HMAC-signed and retried independently. Completed-job callbacks receive absolute, short-lived signed result and video URLs generated fresh for each delivery attempt; those tokens are not stored in the callback queue. Failed/cancelled callbacks carry terminal status and error details.
 
 ## Docker Compose
 
