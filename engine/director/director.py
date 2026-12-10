@@ -31,8 +31,8 @@ class DirectorError(PermanentJobError):
 
 
 class DirectorOptions(BaseModel):
-    width: int = Field(default=1920, ge=64, le=4096)
-    height: int = Field(default=1080, ge=64, le=4096)
+    width: int = Field(default=1080, ge=64, le=4096)
+    height: int = Field(default=1920, ge=64, le=4096)
     fps: int = 30
     target_seconds: float = Field(default=30.0, gt=0, le=600)
     tone: str = Field(default="", max_length=200)
