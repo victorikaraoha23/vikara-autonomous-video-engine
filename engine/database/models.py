@@ -25,6 +25,7 @@ class Job(Base):
     title: Mapped[str] = mapped_column(String(200), default="A short story")
     request: Mapped[dict] = mapped_column(JSON, default=dict)
     spec: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    narration_script: Mapped[str | None] = mapped_column(Text, nullable=True)
     scenes: Mapped[list] = mapped_column(JSON, default=list)
     output_file: Mapped[str | None] = mapped_column(Text, nullable=True)
     output_checksum: Mapped[str | None] = mapped_column(String(128), nullable=True)

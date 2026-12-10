@@ -8,6 +8,7 @@ from pathlib import Path
 
 from engine.animation.scene_spec import VideoSpec
 from engine.assets.planner import plan_job_assets
+from engine.audio.production import plan_job_audio
 from engine.config import get_settings
 from engine.database.models import Job
 from engine.database.repositories import (
@@ -195,6 +196,7 @@ class Worker:
             self.jobs.update(
                 job.id,
                 spec=plan.spec.model_dump(),
+                narration_script=plan.narration_script,
                 title=plan.title[:200],
                 scenes=[scene.scene_id for scene in plan.spec.scenes],
             )
@@ -227,11 +229,50 @@ class Worker:
             detail={"count": len(manifest["assets"])},
         )
 
+    def _prepare_audio(self, job: Job, spec: VideoSpec) -> Path | None:
+        """Produce narration, music, mix, and captions before rendering."""
+        self.stages.upsert_started(job.id, "audio")
+        request = job.request or {}
+        narration = job.narration_script or request.get("narration_script")
+        manifest = plan_job_audio(
+            spec,
+            narration,
+            job.id,
+            job_dir(job.id),
+            include_music=request.get("include_music", True),
+            include_captions=request.get("include_captions", True),
+        )
+        manifest_path = Path(job_dir(job.id)) / "audio" / "manifest.json"
+        self.stages.mark_completed(job.id, "audio", output_file=str(manifest_path))
+        self.jobs.add_event(
+            job.id,
+            "audio_ready",
+            stage="audio",
+            detail={
+                "narration_segments": sum(
+                    1 for s in manifest["segments"] if s["status"] == "validated"
+                ),
+                "skipped_segments": sum(
+                    1 for s in manifest["segments"] if s["status"] == "skipped"
+                ),
+                "music": manifest["music"] is not None,
+                "audio_present": manifest["audio_present"],
+                "captions": manifest["captions"] is not None,
+            },
+        )
+        if manifest["mix"] is not None:
+            return Path(manifest["mix"]["file"])
+        return None
+
     def _render_and_complete(self, job: Job, spec: VideoSpec) -> None:
         self._prepare_assets(job, spec)
+        audio_path = self._prepare_audio(job, spec)
         self.stages.upsert_started(job.id, "render")
         result = render_video_spec(
-            spec, job_dir(job.id), checkpoint=DbCheckpoint(job.id, self)
+            spec,
+            job_dir(job.id),
+            checkpoint=DbCheckpoint(job.id, self),
+            audio_path=audio_path,
         )
         self.stages.mark_completed(job.id, "render", output_file=result["output_file"])
 

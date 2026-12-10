@@ -46,6 +46,21 @@ class Settings(BaseSettings):
     )
     imagegen_timeout_seconds: float = Field(default=120.0, ge=1)
 
+    narration_provider: str = Field(
+        default="none",
+        description="Narration (TTS) provider: 'none' or 'openai_compatible'.",
+    )
+    narration_model: str = Field(default="")
+    narration_base_url: str = Field(default="")
+    narration_api_key: str | None = Field(
+        default=None,
+        description="API key for the narration provider. Never logged or returned.",
+    )
+    narration_voice: str = Field(default="alloy")
+    narration_speed: float = Field(default=1.0, ge=0.25, le=4.0)
+    narration_timeout_seconds: float = Field(default=120.0, ge=1)
+    music_volume: float = Field(default=0.35, ge=0.0, le=1.0)
+
     api_key: str | None = Field(
         default=None,
         description="When set, mutating endpoints require X-API-Key.",

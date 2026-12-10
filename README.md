@@ -6,7 +6,7 @@ deterministic scene code renders, automated QA evaluates, orchestration manages 
 
 See [docs/architecture.md](docs/architecture.md) for the current architecture and phase status.
 
-## Status: Phase 5 — Asset production
+## Status: Phase 6 — Audio production
 
 - **FastAPI** job API (`/v1/...`) with durable **PostgreSQL** job records and an append-only
   event history. SQLite fallback for local development.
@@ -34,9 +34,15 @@ See [docs/architecture.md](docs/architecture.md) for the current architecture an
   content-hash of the asset key means retries and later jobs never pay twice, and each
   job records full provenance (source, license, scenes used, validation status) in an
   `assets/manifest.json`.
+- **Audio production**: the approved narration script is segmented onto the master
+  timeline and voiced through an optional OpenAI-compatible TTS adapter, mixed with a
+  procedural music bed (ducked under speech, limiter-guarded), and muxed into the final
+  MP4. Synchronised SRT/WebVTT captions are generated from the same timing, and every
+  segment's provider metadata and actual-vs-planned duration is recorded in an
+  `audio/manifest.json`.
 
-Next phases: audio production (Phase 6), autonomous QA (Phase 7), n8n integration
-(Phase 8).
+Next phases: autonomous QA (Phase 7), n8n integration (Phase 8), Modal deployment
+(Phase 9).
 
 ## Requirements
 
@@ -129,7 +135,9 @@ alembic upgrade head        # apply migrations to a fresh database
 Before production: object storage for artifacts, secured callbacks to n8n, AI-generated
 *visual* assets beyond simple imagery (image generation requires configuring an
 OpenAI-compatible images provider; procedural geometry/gradients are always available),
-narration audio (Phase 6), and full QA (Phase 7).
+AI-generated video footage, and full QA (Phase 7). Narration requires configuring an
+OpenAI-compatible TTS provider; without one, narration segments are recorded as skipped
+in the audio manifest and videos ship with the procedural music bed only.
 
 Remotion has its own licensing terms. Verify the current licence and commercial eligibility
 before monetised/commercial use.

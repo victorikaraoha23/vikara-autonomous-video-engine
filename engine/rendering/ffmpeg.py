@@ -130,6 +130,51 @@ def concat_clips(clips: list[Path], output_path: Path) -> Path:
     return output_path
 
 
+def probe_audio(path: Path) -> dict:
+    """Probe an audio-only file; returns duration_seconds and codec."""
+    _, ffprobe = _tool_paths()
+    result = subprocess.run(
+        [
+            ffprobe, "-v", "error",
+            "-show_entries", "stream=codec_type,codec_name",
+            "-show_entries", "format=duration",
+            "-of", "json", str(path),
+        ],
+        capture_output=True, text=True, timeout=120,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"ffprobe failed for {path}: {result.stderr[-2000:]}")
+    data = json.loads(result.stdout)
+    audio = next((s for s in data["streams"] if s.get("codec_type") == "audio"), None)
+    if audio is None:
+        raise RuntimeError(f"No audio stream in {path}")
+    duration_raw = data.get("format", {}).get("duration")
+    return {
+        "duration_seconds": float(duration_raw) if duration_raw is not None else 0.0,
+        "audio_codec": audio.get("codec_name"),
+    }
+
+
+def mux_audio(video_path: Path, audio_path: Path, output_path: Path) -> Path:
+    """Multiplex an audio track into a video without re-encoding the video."""
+    ffmpeg, _ = _tool_paths()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(
+        [
+            ffmpeg, "-y", "-v", "error",
+            "-i", str(video_path),
+            "-i", str(audio_path),
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            str(output_path),
+        ],
+        capture_output=True, text=True, timeout=1800,
+    )
+    if result.returncode != 0 or not output_path.exists():
+        raise RuntimeError(f"Audio mux failed: {result.stderr[-3000:]}")
+    return output_path
+
+
 def extract_thumbnail(video_path: Path, output_path: Path, at_second: float = 1.0) -> Path:
     ffmpeg, _ = _tool_paths()
     output_path.parent.mkdir(parents=True, exist_ok=True)

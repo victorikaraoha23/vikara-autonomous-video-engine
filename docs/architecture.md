@@ -231,7 +231,7 @@ validation errors fed back, permanent-vs-retryable classification, end-to-end di
 renders (brief → validated spec → real Remotion + Blender MP4), retry reusing the
 persisted spec without a second provider call, and API brief-mode acceptance rules.
 
-## Phase 5 — Asset production (current)
+## Phase 5 — Asset production (complete)
 
 Phase 5 gives the engine a reusable, provenance-tracked asset library. Every visual
 building block a plan needs is resolved from the library or produced on demand, and
@@ -288,3 +288,68 @@ timeout exhaustion, config errors), planner collection/deduplication, manifest
 provenance, bounded retry on transient failure, cross-job library reuse, permanent
 image-capability failure, regeneration after rejection, and real end-to-end production
 of gradient PNGs and Blender geometry assets inside worker jobs.
+
+## Phase 6 — Audio production (current)
+
+Phase 6 gives jobs a real audio pipeline: narration segmented onto the master
+timeline, a procedural music bed ducked under speech, one mixed track muxed
+into the final MP4, and synchronised SRT/WebVTT captions.
+
+```
+validated VideoSpec + narration script
+  └─ worker (stage: audio)
+       └─ plan_job_audio(spec, narration)
+            ├─ allocate_segments — sentences → scenes, weighted by scene duration
+            ├─ narration provider (openai_compatible /audio/speech) per segment
+            │    └─ probe actual duration vs scene timing (duration_ratio recorded)
+            ├─ procedural music bed (ffmpeg sine pad, original generated asset)
+            ├─ mix — narration at timeline offsets, music sidechain-ducked, limiter
+            ├─ captions.srt + captions.vtt from the same segment timing
+            └─ audio/manifest.json (per-segment provider metadata + durations)
+  └─ worker (stage: render) — final mux: video + final_mix.wav → final.mp4
+```
+
+Key decisions:
+
+- **One narration source, deterministically segmented.** Directed jobs persist the
+  approved `narration_script` on the job row; sentences are allocated to scenes
+  proportionally to scene durations, so the same script and spec always produce the
+  same segment plan (and the same caption timing).
+- **Providers stay behind adapters.** `engine/audio/tts.py` speaks to any
+  OpenAI-compatible `POST {base_url}/audio/speech` endpoint with bounded retries;
+  4xx rejections are permanent (`NarrationCapabilityError`), 429/5xx/timeouts retry.
+  With `VIKARA_NARRATION_PROVIDER=none` (default) narration segments are recorded as
+  `skipped` in the audio manifest instead of silently pretending the video is silent
+  by design — Phase 7 QA will surface the gap.
+- **Audio is validated like every other asset.** Segment files, the music bed, and the
+  final mix are all ffprobe-verified; durations and provider metadata (model, voice,
+  content type) land in `audio/manifest.json`, and each segment records
+  `duration_ratio` — actual narration length vs scene timing — for QA.
+- **The music bed is licensed by construction.** It is a quiet procedural ambient pad
+  generated with ffmpeg (original generated asset, no third-party samples), with
+  fades and tremolo for a broadcast-safe bed, ducked under narration via sidechain
+  compression and hard-limited to prevent clipping.
+- **Mixing happens before rendering; muxing at packaging.** The `audio` stage runs
+  after `assets` and produces `final_mix.wav`; the render pipeline muxes it into the
+  final MP4 without re-encoding video and records `audio_muxed` + `has_audio` in the
+  render manifest. Audio files persist in the job directory, so a retry after a render
+  failure never re-bills the TTS provider.
+- **Captions come from the same timing.** SRT and WebVTT are built from the narration
+  segments (word-weighted chunks of ≤ 8 words), downloadable via
+  `GET /v1/jobs/{id}/captions/srt|vtt` and linked from the job result. `include_music`
+  and `include_captions` are per-request options (both default true).
+
+Configuration: `VIKARA_NARRATION_PROVIDER` (`none` | `openai_compatible`),
+`VIKARA_NARRATION_MODEL`, `VIKARA_NARRATION_BASE_URL`, `VIKARA_NARRATION_API_KEY`
+(never logged or returned), `VIKARA_NARRATION_VOICE`, `VIKARA_NARRATION_SPEED`,
+`VIKARA_NARRATION_TIMEOUT_SECONDS`, `VIKARA_MUSIC_VOLUME`. The legacy prototype
+script job (`render_script_video`) does not run the audio stage.
+
+Verification (Phase 6): 167 tests passing — TTS adapter behaviour against mocked HTTP
+(auth header, endpoint contract, 429 retry, 403 permanent, timeout exhaustion, empty
+payload retryable, config errors), narration segmentation and duration-weighted scene
+allocation, SRT/VTT formatting and word-weighted caption timing, full audio production
+(real ffmpeg mixes: narration + ducked music, music-only, no-audio), retry recovery of
+transient TTS outages, permanent capability errors, per-request include flags, and
+end-to-end worker jobs producing narrated, mixed, muxed MP4s with captions —
+including `has_audio` verification of the final file.
