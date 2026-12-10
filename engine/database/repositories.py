@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import uuid
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
 
 from engine.config import get_settings
 from engine.database.models import (
@@ -64,18 +64,36 @@ class JobRepository:
             return job
 
     def transition(self, job_id: str, status: str, stage: str | None = None, **values) -> Job | None:
-        update: dict = {"status": status}
+        now = utcnow()
+        updates = {"status": status, "updated_at": now, **values}
         if stage is not None:
-            update["stage"] = stage
-        if status == "rendering" and values.get("started_at") is None:
-            update.setdefault("started_at", datetime.now(timezone.utc))
-        if status in ("completed", "failed", "cancelled"):
-            update.setdefault("completed_at", datetime.now(timezone.utc))
-        update.update(values)
-        updated = self.update(job_id, **update)
-        if updated is not None:
-            self.add_event(job_id, "job_updated", stage=stage or updated.stage, status=status)
-        return updated
+            updates["stage"] = stage
+        if status == "rendering":
+            updates.setdefault("started_at", now)
+        if status == "queued":
+            updates.setdefault("completed_at", None)
+        if status in TERMINAL_STATUSES_DB:
+            updates.setdefault("completed_at", now)
+        allowed_previous = {
+            "rendering": {"queued"},
+            "queued": {"rendering", "failed"},
+            "completed": {"rendering"},
+            "failed": {"rendering"},
+            "cancelled": {"rendering"},
+        }
+        previous_states = allowed_previous.get(status)
+        if previous_states is None:
+            raise ValueError(f"Unsupported job status transition target: {status}")
+        statement = update(Job).where(Job.id == job_id, Job.status.in_(previous_states))
+        if status in {"completed", "failed"}:
+            statement = statement.where(Job.cancel_requested.is_(False))
+        with session_scope() as session:
+            updated = session.scalars(statement.values(**updates).returning(Job)).first()
+            if updated is None:
+                return None
+            session.add(JobEvent(job_id=job_id, event="job_updated", stage=stage or updated.stage, status=status))
+            session.flush()
+            return updated
 
     def add_event(self, job_id: str, event: str, stage: str | None = None, status: str | None = None, detail: dict | None = None) -> None:
         with session_scope() as session:
@@ -96,15 +114,19 @@ class JobRepository:
 
     def request_cancel(self, job_id: str) -> bool:
         with session_scope() as session:
-            job = session.get(Job, job_id)
-            if job is None or is_terminal_status(job.status):
+            result = session.execute(
+                update(Job)
+                .where(
+                    Job.id == job_id,
+                    Job.status.not_in(TERMINAL_STATUSES_DB),
+                    Job.cancel_requested.is_(False),
+                )
+                .values(cancel_requested=True, updated_at=utcnow())
+                .returning(Job.status)
+            ).first()
+            if result is None:
                 return False
-            job.cancel_requested = True
-            if job.status == "queued":
-                job.status = "cancelled"
-                job.completed_at = utcnow()
-            session.add(job)
-            session.add(JobEvent(job_id=job_id, event="cancel_requested", status=job.status))
+            session.add(JobEvent(job_id=job_id, event="cancel_requested", status=result.status))
             return True
 
     def heartbeat(self, job_id: str, worker_id: str) -> None:
@@ -116,11 +138,11 @@ class JobRepository:
             )
 
     def claim_next_queued(self, worker_id: str) -> Job | None:
-        """Atomically claim the oldest runnable queued job, or None."""
+        """Claim one queued job with a compare-and-set update."""
         now = utcnow()
         with session_scope() as session:
-            job = session.scalars(
-                select(Job)
+            candidate_id = session.scalar(
+                select(Job.id)
                 .where(
                     Job.status == "queued",
                     Job.claimed_by.is_(None),
@@ -128,18 +150,27 @@ class JobRepository:
                 )
                 .order_by(Job.created_at.asc())
                 .limit(1)
-            ).first()
-            if job is None:
+            )
+            if candidate_id is None:
                 return None
-            job.status = "rendering"
-            job.claimed_by = worker_id
-            job.heartbeat_at = now
-            job.started_at = job.started_at or now
-            job.attempts += 1
-            session.add(job)
-            session.add(JobEvent(job_id=job.id, event="job_claimed", status="rendering", detail={"worker": worker_id}))
+            claimed = session.scalars(
+                update(Job)
+                .where(Job.id == candidate_id, Job.status == "queued", Job.claimed_by.is_(None))
+                .values(
+                    status="rendering",
+                    claimed_by=worker_id,
+                    heartbeat_at=now,
+                    started_at=func.coalesce(Job.started_at, now),
+                    attempts=Job.attempts + 1,
+                    updated_at=now,
+                )
+                .returning(Job)
+            ).first()
+            if claimed is None:
+                return None
+            session.add(JobEvent(job_id=claimed.id, event="job_claimed", status="rendering", detail={"worker": worker_id}))
             session.flush()
-            return job
+            return claimed
 
     def requeue_stale_jobs(self, heartbeat_ttl_seconds: int | None = None) -> list[str]:
         """Reclaim jobs whose worker died mid-render (expired heartbeat)."""
