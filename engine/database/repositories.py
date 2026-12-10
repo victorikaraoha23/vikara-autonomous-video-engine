@@ -173,63 +173,73 @@ class JobRepository:
             return claimed
 
     def requeue_stale_jobs(self, heartbeat_ttl_seconds: int | None = None) -> list[str]:
-        """Reclaim jobs whose worker died mid-render (expired heartbeat)."""
+        """Atomically recover jobs whose worker heartbeat expired."""
         ttl = heartbeat_ttl_seconds or get_settings().worker_heartbeat_ttl_seconds
-        cutoff = utcnow() - timedelta(seconds=ttl)
+        now = utcnow()
+        cutoff = now - timedelta(seconds=ttl)
         with session_scope() as session:
-            stale = list(
+            stale_ids = list(
                 session.scalars(
-                    select(Job).where(
+                    select(Job.id).where(
                         Job.status == "rendering",
                         Job.heartbeat_at.is_not(None),
                         Job.heartbeat_at < cutoff,
                     )
                 )
             )
-            requeued: list[str] = []
-            for job in stale:
-                if job.attempts >= job.max_attempts:
-                    job.status = "failed"
-                    job.error = f"Worker heartbeat expired after {job.attempts} attempts"
-                    job.completed_at = utcnow()
-                else:
-                    job.status = "queued"
-                    job.claimed_by = None
-                    job.heartbeat_at = None
-                    job.next_attempt_at = utcnow()
-                session.add(job)
+            recovered: list[str] = []
+            for job_id in stale_ids:
+                result = session.execute(
+                    update(Job)
+                    .where(
+                        Job.id == job_id,
+                        Job.status == "rendering",
+                        Job.heartbeat_at.is_not(None),
+                        Job.heartbeat_at < cutoff,
+                    )
+                    .values(
+                        status=case(
+                            (Job.cancel_requested.is_(True), "cancelled"),
+                            (Job.attempts >= Job.max_attempts, "failed"),
+                            else_="queued",
+                        ),
+                        error=case(
+                            (Job.cancel_requested.is_(True), "Cancellation requested"),
+                            (Job.attempts >= Job.max_attempts, "Worker heartbeat expired after maximum attempts"),
+                            else_=Job.error,
+                        ),
+                        completed_at=case(
+                            (Job.cancel_requested.is_(True), now),
+                            (Job.attempts >= Job.max_attempts, now),
+                            else_=None,
+                        ),
+                        claimed_by=None,
+                        heartbeat_at=None,
+                        next_attempt_at=case(
+                            (Job.cancel_requested.is_(True), None),
+                            (Job.attempts >= Job.max_attempts, None),
+                            else_=now,
+                        ),
+                        updated_at=now,
+                    )
+                    .returning(Job.id, Job.status, Job.attempts)
+                ).first()
+                if result is None:
+                    continue
+                recovered.append(result.id)
                 session.add(
                     JobEvent(
-                        job_id=job.id,
+                        job_id=result.id,
                         event="stale_job_recovered",
-                        status=job.status,
-                        detail={"attempts": job.attempts},
+                        status=result.status,
+                        detail={"attempts": result.attempts},
                     )
                 )
-                requeued.append(job.id)
-            return requeued
+            return recovered
 
-    def requeue_cancelled(self, job_id: str) -> Job | None:
-        with session_scope() as session:
-            job = session.get(Job, job_id)
-            if job is None or job.status != "cancelled":
-                return None
-            job.status = "queued"
-            job.cancel_requested = False
-            job.claimed_by = None
-            job.heartbeat_at = None
-            job.completed_at = None
-            session.add(job)
-            session.add(JobEvent(job_id=job_id, event="job_requeued", status="queued"))
-            session.flush()
-            return job
 
 
 TERMINAL_STATUSES_DB = frozenset({"completed", "failed", "cancelled"})
-
-
-def is_terminal_status(status: str) -> bool:
-    return status in TERMINAL_STATUSES_DB
 
 
 class JobStageRepository:
