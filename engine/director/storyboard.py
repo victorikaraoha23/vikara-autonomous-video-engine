@@ -10,9 +10,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
+from engine.animation.families import REMOTION_FAMILY_TYPES
 from engine.animation.scene_spec import VideoSpec
+from engine.director.understanding import ContentUnderstanding, NarrativeBeat, NarrativeStructure
 
 
 class StoryboardValidationError(Exception):
@@ -28,13 +30,39 @@ class StoryboardValidationError(Exception):
 
 
 class ProductionPlan(BaseModel):
-    """Validated creative plan: brief + narration + the renderable VideoSpec."""
+    """Validated creative plan: brief + narration + the renderable VideoSpec.
+
+    content_understanding, narrative, and beats are the director's creative
+    reasoning; they are optional so plans produced before the director upgrade
+    (and spec-direct submissions) keep validating unchanged.
+    """
 
     title: str = Field(min_length=1, max_length=200)
     brief: str = Field(min_length=1, max_length=2000)
     audience: str = Field(default="", max_length=500)
     narration_script: str = Field(min_length=1, max_length=12000)
     spec: VideoSpec
+    content_understanding: ContentUnderstanding | None = None
+    narrative: NarrativeStructure | None = None
+    beats: list[NarrativeBeat] = Field(default_factory=list, max_length=12)
+
+    @model_validator(mode="after")
+    def check_storyboard_composition(self) -> ProductionPlan:
+        streak = 0
+        previous: str | None = None
+        for scene in self.spec.scenes:
+            if scene.type in REMOTION_FAMILY_TYPES:
+                streak = streak + 1 if scene.type == previous else 1
+                if streak > 2:
+                    raise ValueError(
+                        "three consecutive scenes use the same composition "
+                        f"({scene.type}); vary the scene families"
+                    )
+                previous = scene.type
+            else:
+                streak = 0
+                previous = None
+        return self
 
 
 def extract_json(text: str) -> dict[str, Any]:
