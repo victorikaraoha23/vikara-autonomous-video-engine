@@ -71,7 +71,7 @@ def render_video_spec(
                 render_blender_scene(scene, entry, meta, raw_clip)
                 renderer = "blender"
             else:
-                raise RuntimeError(f"Unsupported scene type: {type(scene).__name__}")
+                raise ValueError(f"Unsupported scene type: {type(scene).__name__}")
         except Exception as exc:
             if checkpoint is not None:
                 checkpoint.record_scene_failure(scene.scene_id, str(exc))
@@ -83,14 +83,21 @@ def render_video_spec(
             "Scene rendered", extra={"extra": {"scene_id": scene.scene_id, "renderer": renderer}}
         )
 
+    if checkpoint is not None and checkpoint.should_cancel():
+        raise JobCancelled("Cancellation requested before final packaging")
+
     normalised: list[Path] = []
     for entry in timeline.entries:
+        if checkpoint is not None and checkpoint.should_cancel():
+            raise JobCancelled("Cancellation requested during packaging")
         raw_clip = Path(scene_outputs[entry.scene_id]["clip"])
         target = normalised_dir / f"{entry.scene_id}.mp4"
         if not target.exists():
             normalise_clip(raw_clip, target, spec.width, spec.height, spec.fps)
         normalised.append(target)
 
+    if checkpoint is not None and checkpoint.should_cancel():
+        raise JobCancelled("Cancellation requested before final assembly")
     final_path = output_dir / "final.mp4"
     concat_clips(normalised, final_path)
     audio_muxed = False
