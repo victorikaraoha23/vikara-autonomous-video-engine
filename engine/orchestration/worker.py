@@ -273,6 +273,7 @@ class Worker:
     def _prepare_assets(self, job: Job, spec: VideoSpec) -> None:
         """Resolve and validate every asset the spec needs, before rendering."""
         self._check_cancel(job.id)
+        self.jobs.update(job.id, stage="assets")
         self.stages.upsert_started(job.id, "assets")
         output_dir = job_dir(job.id)
         manifest = plan_job_assets(spec, job.id, output_dir)
@@ -288,6 +289,7 @@ class Worker:
     def _prepare_audio(self, job: Job, spec: VideoSpec) -> Path | None:
         """Produce narration, music, mix, and captions before rendering."""
         self._check_cancel(job.id)
+        self.jobs.update(job.id, stage="audio")
         self.stages.upsert_started(job.id, "audio")
         request = job.request or {}
         narration = job.narration_script or request.get("narration_script")
@@ -340,6 +342,7 @@ class Worker:
     def _finish_with_qa(self, job: Job, spec: VideoSpec, result: dict, qa_budget: int) -> None:
         """Run QA on the rendered output; may trigger one bounded revision."""
         self._check_cancel(job.id)
+        self.jobs.update(job.id, stage="qa")
         self.stages.upsert_started(job.id, "qa")
         output_dir = Path(job_dir(job.id))
         request = job.request or {}
@@ -446,14 +449,15 @@ class Worker:
         logger.info("Job rendered", extra={"job_id": job.id, "event": "render_completed"})
 
     def _finish_cancelled(self, job_id: str, detail: str) -> None:
-        cancelled = self.jobs.transition(job_id, "cancelled", stage="render", error=detail)
+        current = self.jobs.get(job_id)
+        stage = current.stage if current is not None else "render"
+        cancelled = self.jobs.transition(job_id, "cancelled", stage=stage, error=detail)
         if cancelled is None:
             return
         self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
         job = self.jobs.get(job_id)
         if job is not None:
             self._schedule_callback(job, "cancelled", error=detail)
-        self.jobs.update(job_id, claimed_by=None, heartbeat_at=None)
         logger.info("Job cancelled", extra={"job_id": job_id, "event": "job_cancelled"})
 
     def _schedule_callback(self, job: Job, status: str, error: str | None = None) -> None:
@@ -488,12 +492,13 @@ class Worker:
 
     def _handle_failure(self, job: Job, exc: Exception) -> None:
         job_id = job.id
-        stage = job.stage or "render"
+        current = self.jobs.get(job_id)
+        stage = current.stage if current is not None else (job.stage or "render")
         retry = should_retry(job.attempts, job.max_attempts, exc)
         if retry:
             self.stages.mark_failed(job_id, stage, str(exc), retrying=True)
             self.jobs.transition(
-                job_id, "queued", stage="render", error=str(exc),
+                job_id, "queued", stage=stage, error=str(exc),
                 claimed_by=None, heartbeat_at=None,
                 next_attempt_at=next_attempt_at(job.attempts),
             )
@@ -507,7 +512,7 @@ class Worker:
             )
         else:
             self.stages.mark_failed(job_id, stage, str(exc), retrying=False)
-            failed = self.jobs.transition(job_id, "failed", stage="render", error=str(exc))
+            failed = self.jobs.transition(job_id, "failed", stage=stage, error=str(exc))
             if failed is None:
                 current = self.jobs.get(job_id)
                 if current is not None and current.cancel_requested:
