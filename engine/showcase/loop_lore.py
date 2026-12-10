@@ -103,7 +103,7 @@ def overthink_spec() -> VideoSpec:
                     "scene_id": "scene_006",
                     "duration_seconds": 3.5,
                     "label": "Forty browser tabs open, all of them the same tab.",
-                    "motif": "waves",
+                    "motif": "network",
                     "transition_in": "light_sweep",
                     "transition_out": "cut",
                 },
@@ -230,4 +230,27 @@ def name_forgetting_spec() -> VideoSpec:
 SHOWCASE_SPECS: dict[str, callable] = {
     "overthinking": overthink_spec,
     "name_forgetting": name_forgetting_spec,
+}
+
+
+# One spoken sentence per scene, in order; the audio allocator maps sentences
+# to scenes weighted by duration, so a 1:1 script guarantees scene alignment.
+SHOWCASE_NARRATION: dict[str, str] = {
+    "overthinking": (
+        "You replayed that conversation five times tonight. "
+        "Your brain calls it problem solving, but it is actually a loop. "
+        "One thought breeds doubt, doubt forces a recheck, and relief opens new questions. "
+        "Notice the thought, question yourself, replay the moment, feel worse, repeat. "
+        "Thinking ends in a decision, while overthinking ends in exhaustion. "
+        "Like forty browser tabs open, all of them the same tab. "
+        "Overthinking protects you from uncertainty by creating more of it."
+    ),
+    "name_forgetting": (
+        "Their name was gone before the handshake ended. "
+        "Attention is a spotlight, and yours jumped somewhere else. "
+        "Working memory holds about four things at once. "
+        "You hear the name, attention jumps, and the trace decays. "
+        "New names compete with everything else you are holding. "
+        "A name you never connected is a name you never stored."
+    ),
 }

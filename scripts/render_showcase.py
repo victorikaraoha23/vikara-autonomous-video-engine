@@ -13,28 +13,51 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
+# Free neural narration by default; override with VIKARA_NARRATION_PROVIDER.
+os.environ.setdefault("VIKARA_NARRATION_PROVIDER", "edge")
+
 from engine.animation.timeline import build_timeline
+from engine.audio.production import plan_job_audio
 from engine.qa.contact_sheet import build_contact_sheet
 from engine.qa.creative import sample_frames
 from engine.qa.technical import run_technical_qa
 from engine.rendering.pipeline import render_video_spec
 from engine.rendering.profiles import normalise_profile
-from engine.showcase.loop_lore import SHOWCASE_SPECS
+from engine.showcase.loop_lore import SHOWCASE_NARRATION, SHOWCASE_SPECS
 
 
 def render_one(name: str, spec, base_dir: Path, profile: str) -> dict:
     output_dir = base_dir / name
-    result = render_video_spec(spec, output_dir, render_profile=profile)
+    narration_script = SHOWCASE_NARRATION.get(name)
+    audio = plan_job_audio(
+        spec,
+        narration_script,
+        job_id=f"showcase-{name}",
+        job_dir=output_dir,
+        include_music=True,
+        include_captions=True,
+    )
+    mix_path = audio["mix"]["file"] if audio.get("mix") else None
+    result = render_video_spec(
+        spec, output_dir, audio_path=mix_path, render_profile=profile
+    )
     qa_dir = output_dir / "qa"
     qa_dir.mkdir(parents=True, exist_ok=True)
 
-    technical = run_technical_qa(spec, output_dir, audio_manifest={}, include_captions=False)
+    technical = run_technical_qa(
+        spec,
+        output_dir,
+        audio_manifest=audio,
+        include_captions=bool(audio.get("captions")),
+        require_audio=True,
+    )
     (qa_dir / "technical_report.json").write_text(
         json.dumps(technical, indent=2), encoding="utf-8"
     )
@@ -74,6 +97,9 @@ def render_one(name: str, spec, base_dir: Path, profile: str) -> dict:
         "output_file": result["output_file"],
         "output_checksum": result["output_checksum"],
         "probed": result["probed"],
+        "narration_provider": audio["narration_provider"],
+        "narration_segments": len(audio["segments"]),
+        "captions": audio["captions"]["srt"] if audio.get("captions") else None,
         "technical_qa_passed": technical["passed"],
         "technical_failures": technical["failures"],
     }

@@ -18,10 +18,18 @@ FAMILY_CONTRACT = """\
 - process_flow: {"type": "process_flow", "steps": ["<=80 chars x2-6, unique"], "loop": true for feedback cycles}
 - comparison: {"type": "comparison", "left": {"label": "<=40", "points": ["<=90 x1-3"]}, "right": {"label": "<=40", "points": ["<=90 x1-3"]}, "verdict": "optional <=140"}
 - quote_insight: {"type": "quote_insight", "quote": "<=220 chars", "attribution": "optional <=80", "kind": "quote" | "insight"}
-- atmospheric_metaphor: {"type": "atmospheric_metaphor", "label": "<=120 chars", "motif": "waves" | "orbit" | "particles" | "light_rays" | "geometric"}
+- atmospheric_metaphor: {"type": "atmospheric_metaphor", "label": "<=120 chars", "motif": "waves" | "orbit" | "particles" | "light_rays" | "geometric" | "network"} ("network" = animated neural connections: use for thinking, memory, attention, or any mind metaphor)
 - infographic: {"type": "infographic", "headline": "optional <=120", "metrics": [{"label": "<=40", "value": "<=12", "detail": "optional <=90"}]} (1-4 metrics)
 Every 2D scene also needs: "scene_id" (scene_001, ... sequential), "duration_seconds" (0-60), "transition_in" and "transition_out" (one of "cut", "directional_wipe", "mask_reveal", "scale_blend", "light_sweep").
-Do not place the same 2D family three or more times in a row; vary treatments on purpose."""
+Do not place the same 2D family three or more times in a row; vary treatments on purpose.
+Visual balance rules:
+- Use kinetic_type at most once per storyboard; it is a punctuation beat, not a
+  default. Text-only scenes are forbidden otherwise.
+- Prefer visual storytelling families: concept_diagram, process_flow, comparison,
+  and atmospheric_metaphor should carry most of the video.
+- Back-to-back scenes must use different families AND different motifs.
+- Every scene must visualise its idea with a distinct animated anchor (diagram,
+  flow, panels, or atmospheric motif); never a plain text card."""
 
 
 UNDERSTANDING_CONTRACT = """\
@@ -123,7 +131,8 @@ Hard constraints:
 - Choose scene families by narrative function: hooks -> cinematic_hook; important
   phrases -> kinetic_type; relationships -> concept_diagram; sequences and
   cycles -> process_flow; contrasts -> comparison; discoveries -> quote_insight;
-  abstract feelings -> atmospheric_metaphor; data -> infographic; floating
+  abstract feelings -> atmospheric_metaphor (use the network motif for thinking,
+  memory, and attention); data -> infographic; floating
   cinematic objects -> blender_3d. Within Blender, use thought_loop for repetitive thinking, neural_network for memory or attention connections, maze for uncertainty or mental dead ends, and time_perception for subjective time. Never map script sentences onto plain title
   cards; every scene must visualise its idea.
 - content_understanding, narrative, and beats are required and must reflect the
