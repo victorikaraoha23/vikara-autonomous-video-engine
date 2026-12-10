@@ -4,7 +4,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     HOME=/home/vikara \
-    NODE_ENV=production
+    NODE_ENV=production \
+    NPM_CONFIG_CACHE=/tmp/.npm \
+    BLENDER_USER_CONFIG=/tmp/blender-config \
+    BLENDER_USER_SCRIPTS=/tmp/blender-scripts \
+    BLENDER_USER_DATAFILES=/tmp/blender-datafiles
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
