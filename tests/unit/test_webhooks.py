@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import socket
+from urllib.parse import urlparse
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -24,13 +25,13 @@ PAYLOAD = {"job_id": "job_x1", "status": "completed", "title": "t"}
 
 
 def test_public_url_accepted_with_explicit_local_test_bypass():
-    validate_callback_url(CALLBACK_URL, allow_private_networks=True)
+    validate_callback_url(CALLBACK_URL, allow_private_networks=True, allowed_hosts={"n8n.example.com"})
 
 
 @pytest.mark.parametrize("url", ["ftp://n8n.example.com", "file:///etc/passwd", "https:///no-host", ""])
 def test_invalid_scheme_or_host_rejected(url):
     with pytest.raises(ValueError):
-        validate_callback_url(url, allow_private_networks=True)
+        validate_callback_url(url, allow_private_networks=True, allowed_hosts={"n8n.example.com"})
 
 
 def test_private_addresses_rejected_by_default():
@@ -40,11 +41,11 @@ def test_private_addresses_rejected_by_default():
         "http://169.254.169.254/latest/meta-data",
     ):
         with pytest.raises(ValueError, match="non-public"):
-            validate_callback_url(url)
+            validate_callback_url(url, allowed_hosts={urlparse(url).hostname})
 
 
 def test_private_addresses_allowed_only_when_explicitly_enabled():
-    validate_callback_url("http://127.0.0.1:5678/webhook", allow_private_networks=True)
+    validate_callback_url("http://127.0.0.1:5678/webhook", allow_private_networks=True, allowed_hosts={"127.0.0.1"})
 
 
 def test_callback_host_allowlist_is_exact():
@@ -63,7 +64,7 @@ def test_callback_host_allowlist_is_exact():
 
 def test_callback_url_rejects_embedded_credentials():
     with pytest.raises(ValueError, match="embedded credentials"):
-        validate_callback_url("https://user:pass@n8n.example.com/hook", allow_private_networks=True)
+        validate_callback_url("https://user:pass@n8n.example.com/hook", allow_private_networks=True, allowed_hosts={"n8n.example.com"})
 
 
 def test_unresolvable_host_rejected_when_disallowed(monkeypatch):
@@ -72,7 +73,7 @@ def test_unresolvable_host_rejected_when_disallowed(monkeypatch):
 
     monkeypatch.setattr("engine.delivery.webhooks.socket.getaddrinfo", fake_getaddrinfo)
     with pytest.raises(ValueError, match="does not resolve"):
-        validate_callback_url(CALLBACK_URL)
+        validate_callback_url(CALLBACK_URL, allowed_hosts={"n8n.example.com"})
 
 
 def test_deliver_webhook_sends_signed_body_and_ignores_environment_proxy():
@@ -137,7 +138,7 @@ def repo() -> WebhookDeliveryRepository:
 
 def test_schedule_callback_persists_delivery(repo: WebhookDeliveryRepository):
     delivery_id = schedule_callback(
-        repo, "job_x1", CALLBACK_URL, PAYLOAD, allow_private_networks=True
+        repo, "job_x1", CALLBACK_URL, PAYLOAD, allow_private_networks=True, allowed_hosts={"n8n.example.com"}
     )
     assert delivery_id is not None
     delivery = repo.get(delivery_id)
@@ -153,12 +154,12 @@ def test_schedule_callback_rejects_unsafe_url(repo: WebhookDeliveryRepository):
 
 
 def test_schedule_callback_rejects_private_destination_by_default(repo: WebhookDeliveryRepository):
-    assert schedule_callback(repo, "job_x1", "http://127.0.0.1:5678/hook", PAYLOAD) is None
+    assert schedule_callback(repo, "job_x1", "http://127.0.0.1:5678/hook", PAYLOAD, allowed_hosts={"127.0.0.1"}) is None
 
 
 def test_webhook_claim_has_single_winner(repo: WebhookDeliveryRepository):
     delivery_id = schedule_callback(
-        repo, "job_claim", CALLBACK_URL, PAYLOAD, allow_private_networks=True
+        repo, "job_claim", CALLBACK_URL, PAYLOAD, allow_private_networks=True, allowed_hosts={"n8n.example.com"}
     )
     assert delivery_id is not None
     assert repo.claim(delivery_id) is True
@@ -179,6 +180,7 @@ def test_dispatcher_delivers_and_marks_delivered(repo: WebhookDeliveryRepository
         secret=SECRET,
         transport=httpx.MockTransport(handler),
         allow_private_networks=True,
+        allowed_hosts={"n8n.example.com"},
     )
     assert dispatcher.run_once() == 1
     deliveries = repo.list_for_job("job_x1")
@@ -192,7 +194,7 @@ def test_dispatcher_delivers_and_marks_delivered(repo: WebhookDeliveryRepository
 def test_dispatcher_retries_with_bounded_backoff(repo: WebhookDeliveryRepository):
     delivery_id = schedule_callback(
         repo, "job_retry", CALLBACK_URL, PAYLOAD,
-        max_attempts=2, allow_private_networks=True,
+        max_attempts=2, allow_private_networks=True, allowed_hosts={"n8n.example.com"},
     )
     assert delivery_id is not None
     dispatcher = WebhookDispatcher(
@@ -200,6 +202,7 @@ def test_dispatcher_retries_with_bounded_backoff(repo: WebhookDeliveryRepository
         secret=SECRET,
         transport=httpx.MockTransport(lambda request: httpx.Response(500)),
         allow_private_networks=True,
+        allowed_hosts={"n8n.example.com"},
     )
     assert dispatcher.run_once() == 1
     delivery = repo.get(delivery_id)
@@ -218,7 +221,7 @@ def test_dispatcher_retries_with_bounded_backoff(repo: WebhookDeliveryRepository
 
 def test_dispatcher_recovers_abandoned_sending_delivery(repo: WebhookDeliveryRepository):
     delivery_id = schedule_callback(
-        repo, "job_recover", CALLBACK_URL, PAYLOAD, allow_private_networks=True
+        repo, "job_recover", CALLBACK_URL, PAYLOAD, allow_private_networks=True, allowed_hosts={"n8n.example.com"}
     )
     assert delivery_id is not None
     assert repo.claim(delivery_id) is True
@@ -238,7 +241,7 @@ def test_dispatcher_recovers_abandoned_sending_delivery(repo: WebhookDeliveryRep
 def test_abandoned_webhook_claims_consume_retry_budget(repo: WebhookDeliveryRepository):
     delivery_id = schedule_callback(
         repo, "job_abandoned", CALLBACK_URL, PAYLOAD,
-        max_attempts=1, allow_private_networks=True,
+        max_attempts=1, allow_private_networks=True, allowed_hosts={"n8n.example.com"},
     )
     assert delivery_id is not None
     assert repo.claim(delivery_id) is True
