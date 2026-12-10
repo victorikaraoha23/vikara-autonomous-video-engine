@@ -1,11 +1,4 @@
-"""Webhook callbacks: notify n8n when a job reaches a terminal state.
-
-Callbacks are decoupled from rendering: the worker only *schedules* a
-delivery (persisted, retried independently with bounded attempts and
-backoff), and a dispatcher process sends it. The request body is signed with
-the shared HMAC secret so n8n can authenticate it. Callback URLs are
-validated against SSRF (scheme + resolved IP ranges).
-"""
+"""Durable, SSRF-resistant webhook delivery for terminal job events."""
 
 from __future__ import annotations
 
@@ -24,35 +17,39 @@ import httpx
 from engine.delivery.signing import signature_for
 
 logger = logging.getLogger(__name__)
+BACKOFF_CAP_SECONDS = 300.0
 
-BACKOFF_CAP_SECONDS = 60.0
 
-
-def validate_callback_url(url: str, *, allow_private_networks: bool = True) -> None:
-    """Raise ValueError unless the URL is a safe http(s) callback target."""
+def validate_callback_url(
+    url: str,
+    *,
+    allow_private_networks: bool = False,
+    allowed_hosts: set[str] | None = None,
+) -> None:
+    """Reject unsafe callback targets before persisting and immediately before sending."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError("Callback URL must use http or https")
     if not parsed.hostname:
         raise ValueError("Callback URL has no hostname")
+    if parsed.username or parsed.password:
+        raise ValueError("Callback URL must not contain embedded credentials")
+    host = parsed.hostname.rstrip(".").lower()
+    if allowed_hosts and host not in {item.rstrip(".").lower() for item in allowed_hosts}:
+        raise ValueError("Callback host is not in VIKARA_WEBHOOK_ALLOWED_HOSTS")
     if allow_private_networks:
         return
     try:
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or None)
-    except socket.gaierror as exc:
-        raise ValueError(f"Callback host does not resolve: {exc}") from exc
+        port = parsed.port
+        infos = socket.getaddrinfo(host, port or None)
+    except (socket.gaierror, ValueError) as exc:
+        raise ValueError(f"Callback host does not resolve safely: {exc}") from exc
+    if not infos:
+        raise ValueError("Callback host has no resolved addresses")
     for info in infos:
         address = ipaddress.ip_address(info[4][0])
-        if (
-            address.is_private
-            or address.is_loopback
-            or address.is_link_local
-            or address.is_reserved
-            or address.is_multicast
-        ):
-            raise ValueError(
-                f"Callback host resolves to a non-public address ({address})"
-            )
+        if not address.is_global:
+            raise ValueError(f"Callback host resolves to a non-public address ({address})")
 
 
 @dataclass
@@ -70,13 +67,18 @@ def deliver_webhook(
     timeout_seconds: float = 10.0,
     transport: httpx.BaseTransport | None = None,
 ) -> DeliveryResult:
-    """POST one signed callback. 2xx counts as delivered."""
+    """POST one signed callback. Redirects and environment proxies are disabled."""
     body = json.dumps(payload, sort_keys=True).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     if secret:
         headers["X-Vikara-Signature"] = signature_for(body, secret)
     try:
-        with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
+        with httpx.Client(
+            timeout=timeout_seconds,
+            transport=transport,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
             response = client.post(url, content=body, headers=headers)
     except (httpx.HTTPError, OSError) as exc:
         return DeliveryResult(False, None, str(exc)[:500])
@@ -92,12 +94,15 @@ def schedule_callback(
     payload: dict,
     *,
     max_attempts: int = 5,
-    allow_private_networks: bool = True,
+    allow_private_networks: bool = False,
+    allowed_hosts: set[str] | None = None,
 ) -> str | None:
-    """Persist a callback delivery; returns the delivery id (or None if skipped)."""
+    """Persist a callback after validating its destination."""
     try:
         validate_callback_url(
-            url, allow_private_networks=allow_private_networks
+            url,
+            allow_private_networks=allow_private_networks,
+            allowed_hosts=allowed_hosts,
         )
     except ValueError as exc:
         logger.warning(
@@ -119,7 +124,7 @@ def schedule_callback(
 
 
 class WebhookDispatcher:
-    """Background loop that sends due callback deliveries with bounded retries."""
+    """Background loop that sends durable callback deliveries with bounded retries."""
 
     def __init__(
         self,
@@ -130,6 +135,10 @@ class WebhookDispatcher:
         max_attempts: int = 5,
         poll_interval_seconds: float = 5.0,
         transport: httpx.BaseTransport | None = None,
+        allow_private_networks: bool = False,
+        allowed_hosts: set[str] | None = None,
+        public_base_url: str = "",
+        signed_url_ttl_seconds: int = 300,
     ) -> None:
         self.repo = repo
         self.secret = secret
@@ -137,6 +146,10 @@ class WebhookDispatcher:
         self.max_attempts = max_attempts
         self.poll_interval_seconds = poll_interval_seconds
         self.transport = transport
+        self.allow_private_networks = allow_private_networks
+        self.allowed_hosts = allowed_hosts
+        self.public_base_url = public_base_url.rstrip("/")
+        self.signed_url_ttl_seconds = signed_url_ttl_seconds
         self._stop = threading.Event()
 
     def stop(self) -> None:
@@ -144,28 +157,57 @@ class WebhookDispatcher:
 
     def run(self) -> None:
         while not self._stop.is_set():
-            self.run_once()
+            try:
+                self.run_once()
+            except Exception:
+                logger.exception("Webhook dispatcher iteration failed")
             self._stop.wait(self.poll_interval_seconds)
 
     def run_once(self) -> int:
         """Process due deliveries once; returns the number attempted."""
         attempted = 0
+        self.repo.recover_stale_sending(
+            stale_after_seconds=max(30, int(self.timeout_seconds * 3))
+        )
         for delivery in self.repo.get_due(limit=20):
             if not self.repo.claim(delivery.id):
                 continue
-            result = deliver_webhook(
-                delivery.url,
-                delivery.payload,
-                secret=self.secret,
-                timeout_seconds=self.timeout_seconds,
-                transport=self.transport,
-            )
+            payload = dict(delivery.payload or {})
+            if payload.get("status") == "completed" and self.secret and self.public_base_url:
+                from engine.delivery.signing import create_download_token
+
+                token, _ = create_download_token(
+                    delivery.job_id, self.secret, self.signed_url_ttl_seconds
+                )
+                query = f"?token={token}"
+                payload["video_url"] = (
+                    f"{self.public_base_url}/v1/jobs/{delivery.job_id}/video{query}"
+                )
+                payload["result_url"] = (
+                    f"{self.public_base_url}/v1/jobs/{delivery.job_id}/result{query}"
+                )
+            try:
+                validate_callback_url(
+                    delivery.url,
+                    allow_private_networks=self.allow_private_networks,
+                    allowed_hosts=self.allowed_hosts,
+                )
+                result = deliver_webhook(
+                    delivery.url,
+                    payload,
+                    secret=self.secret,
+                    timeout_seconds=self.timeout_seconds,
+                    transport=self.transport,
+                )
+            except ValueError as exc:
+                result = DeliveryResult(False, None, str(exc)[:500])
             attempted += 1
             if result.ok:
                 self.repo.mark_delivered(delivery.id, result.status_code)
                 continue
             attempts = delivery.attempts + 1
-            if attempts >= self.max_attempts:
+            max_attempts = delivery.max_attempts or self.max_attempts
+            if attempts >= max_attempts:
                 self.repo.mark_failed(
                     delivery.id, attempts, result.error, result.status_code,
                     exhausted=True,
