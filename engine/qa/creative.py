@@ -295,7 +295,7 @@ def run_creative_review(
                 extra={"extra": {"error": str(exc)[:200]}},
             )
     raise CreativeQaError(
-        f"Creative reviewer produced no valid verdict after "
+        f"Creative reviewer produced no parseable verdict after "
         f"{REVIEW_ATTEMPTS} attempts: {last_error}"
     )
 
