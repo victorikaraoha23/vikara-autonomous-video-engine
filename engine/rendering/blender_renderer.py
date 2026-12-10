@@ -54,6 +54,8 @@ def render_blender_scene(
     spec_path.write_text(json.dumps(spec_payload), encoding="utf-8")
 
     frames_dir = output_path.parent / f"{scene.scene_id}_frames"
+    if frames_dir.exists():
+        shutil.rmtree(frames_dir)
     frames_dir.mkdir(parents=True, exist_ok=True)
     command = [
         binary, "-b", "-noaudio",
