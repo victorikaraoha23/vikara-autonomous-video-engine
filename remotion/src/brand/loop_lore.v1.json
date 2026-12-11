@@ -3,32 +3,32 @@
   "version": "1",
   "palette": {
     "background_base": {
-      "hex": "#0b0b10",
-      "role": "default scene background, near-black editorial base"
+      "hex": "#fbf6ef",
+      "role": "default scene background, warm bright paper"
     },
     "background_charcoal": {
-      "hex": "#16161f",
-      "role": "secondary background and panel fill"
+      "hex": "#ffffff",
+      "role": "secondary background, panels and cards, flat white"
     },
     "background_ink": {
-      "hex": "#050508",
-      "role": "deepest background for vignettes and depth"
+      "hex": "#1b1b2a",
+      "role": "deep ink navy: silhouettes, vignettes, fades, contrast shapes"
     },
     "surface_purple": {
-      "hex": "#221a38",
-      "role": "subtle dark purple surfaces, cards, diagram panels"
+      "hex": "#efe8fb",
+      "role": "soft lavender surfaces, cards, diagram panels"
     },
     "text_primary": {
-      "hex": "#f4f4f8",
-      "role": "primary text on dark backgrounds"
+      "hex": "#1b1b2a",
+      "role": "primary ink text on bright backgrounds"
     },
     "text_secondary": {
-      "hex": "#a7a7bd",
-      "role": "supporting text, labels, captions on dark"
+      "hex": "#6b6b85",
+      "role": "supporting text, labels, captions on bright"
     },
     "text_on_light": {
       "hex": "#101014",
-      "role": "text on the rare light surface"
+      "role": "text on the brightest surfaces"
     },
     "accent_primary": {
       "hex": "#df1377",
