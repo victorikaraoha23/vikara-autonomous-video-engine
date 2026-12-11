@@ -130,6 +130,11 @@ def plan_job_audio(
                 model=getattr(provider, "model", None),
             )
             sync = fit_segment_to_scene(file_path, scene_duration, lead_in=lead_in)
+        if sync.get("error") or sync.get("still_overruns"):
+            raise PermanentJobError(
+                f"{segment.scene_id}: narration cannot fit its scene slot: "
+                f"{sync.get('error') or 'fitted audio still overruns the scene'}"
+            )
         duration = sync["fitted_duration_seconds"]
         entry.update(
             voice=delivery_voice,
