@@ -161,12 +161,13 @@ def plan_job_audio(
         for scene_index, (scene, timeline_entry) in enumerate(zip(spec.scenes, timeline.entries)):
             scene_start = timeline_entry.start_frame / timeline.fps
             scene_duration = timeline_entry.duration_frames / timeline.fps
-            declared = getattr(scene, "audio_events", None) or []
+            declared = list(getattr(scene, "audio_events", None) or [])
+            declared_silence = getattr(scene, "audio_events", None) is not None
             events: list[tuple[str, float]] = []
             if declared:
                 for item in declared:
                     events.append((item.event, scene_start + scene_duration * item.at))
-            else:
+            elif not declared_silence:
                 if scene_index > 0:
                     events.append(("whoosh", scene_start + 0.03))
                 if scene.type == "cinematic_hook":
