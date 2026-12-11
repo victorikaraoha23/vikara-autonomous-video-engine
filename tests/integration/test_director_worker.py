@@ -114,7 +114,7 @@ def test_directed_brief_job_renders(worker: Worker, monkeypatch):
     claimed = repo.claim_next_queued(worker.worker_id)
     worker.process_job(claimed.id)
     finished = repo.get(claimed.id)
-    assert finished.status == "completed"
+    assert finished.status == "completed", finished.error
     assert finished.spec is not None
     assert finished.scenes == ["scene_001", "scene_002"]
     stages = {s.stage: s.status for s in worker.stages.get_stages(claimed.id)}
