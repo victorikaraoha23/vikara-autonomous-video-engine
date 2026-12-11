@@ -58,6 +58,22 @@ class ShotPlan(BaseModel):
     intent: str = Field(min_length=3, max_length=300)
 
 
+AUDIO_EVENT_NAMES = Literal["whoosh", "tick", "impact"]
+
+
+class AudioEvent(BaseModel):
+    """One director-declared sound accent inside a scene.
+
+    `at` is a fraction of the scene duration (0 = scene start, 1 = scene
+    end), so events stay aligned when durations change. Declared events
+    replace the renderer's semantic defaults for that scene: the director is
+    responsible for binding each accent to a real visual moment.
+    """
+
+    event: AUDIO_EVENT_NAMES
+    at: float = Field(ge=0.0, le=1.0)
+
+
 class SceneStoryMetadata(BaseModel):
     """Optional storytelling metadata shared by every scene type.
 
@@ -65,12 +81,13 @@ class SceneStoryMetadata(BaseModel):
     VideoSpec submissions keep validating unchanged. `narration` binds the
     exact narration text this scene covers; `shot` carries the shot plan;
     `fallback_family` names the 2D family to use if a Blender scene cannot
-    render.
+    render; `audio_events` declares sound accents tied to visual moments.
     """
 
     narration: str | None = Field(default=None, max_length=2000)
     shot: ShotPlan | None = None
     fallback_family: FALLBACK_FAMILY_NAMES | None = None
+    audio_events: list[AudioEvent] | None = Field(default=None, max_length=6)
 
     @field_validator("narration")
     @classmethod

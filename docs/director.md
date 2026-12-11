@@ -61,6 +61,25 @@ the 2D alternative and records the substitution (renderer string,
 `fallback_from`, and failure reason) in the job manifest instead of silently
 degrading. A Blender failure without a declared fallback still fails the job.
 
+## Sound direction
+
+Two mechanisms connect sound to the story; both are additive optional scene
+metadata.
+
+- `audio_events` (every scene type) — declared accents `{event, at}` where
+  `event` is `whoosh`, `tick`, or `impact` and `at` is a fraction of the scene
+  duration, so accents stay aligned when durations change. Declared events
+  replace the automatic scene-type accents for that scene: the director binds
+  each accent to a concrete visual moment instead of the renderer guessing
+  from the scene type. At most 6 per scene; intentional silence is correct.
+- Music intensity follows the narrative beats: the worker maps each scene's
+  beat role to a bed multiplier (escalation 1.35, revelation 1.2, hook 1.25,
+  conflict 1.1, cta 1.1, key_insight 1.15; context and explanation 0.9,
+  reflection 0.85), applied as frame-evaluated volume automation on the
+  procedural music bed. Baseline mix loudness safeguards (loudnorm −16 LUFS,
+  true peak −1 dBTP, limiter) are unchanged, and jobs without beat
+  information keep the flat bed.
+
 ## Structural storyboard gate
 
 `engine/director/storyboard_check.py` enforces story-level rules during plan

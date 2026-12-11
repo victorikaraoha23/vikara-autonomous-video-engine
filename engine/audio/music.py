@@ -16,9 +16,45 @@ logger = logging.getLogger(__name__)
 
 CHORD_FREQUENCIES = (110.0, 164.81, 220.0)
 
+MIN_INTENSITY_MULTIPLIER = 0.05
+MAX_INTENSITY_MULTIPLIER = 3.0
 
-def build_music_bed(duration_seconds: float, output: Path, volume: float = 0.35) -> Path:
-    """Render a quiet ambient pad of exactly the requested duration."""
+
+def _intensity_expression(sections: list[tuple[float, float, float]]) -> str:
+    """Build a frame-evaluated volume expression for sorted, non-overlapping sections."""
+    ordered = sorted(sections, key=lambda item: (item[0], item[1]))
+    previous_end = -1.0
+    for start, end, multiplier in ordered:
+        if start < previous_end:
+            raise ValueError("Intensity sections must not overlap")
+        if end <= start:
+            raise ValueError("Intensity sections must have positive duration")
+        if not MIN_INTENSITY_MULTIPLIER <= multiplier <= MAX_INTENSITY_MULTIPLIER:
+            raise ValueError(
+                f"Intensity multiplier {multiplier} outside "
+                f"[{MIN_INTENSITY_MULTIPLIER}, {MAX_INTENSITY_MULTIPLIER}]"
+            )
+        previous_end = end
+    expression = "1"
+    for start, end, multiplier in reversed(ordered):
+        expression = (
+            f"if(between(t,{start:.3f},{end:.3f}),{multiplier:.3f},{expression})"
+        )
+    return expression
+
+
+def build_music_bed(
+    duration_seconds: float,
+    output: Path,
+    volume: float = 0.35,
+    intensity_sections: list[tuple[float, float, float]] | None = None,
+) -> Path:
+    """Render a quiet ambient pad of exactly the requested duration.
+
+    `intensity_sections` are (start_seconds, end_seconds, multiplier) triples
+    applied as frame-evaluated relative volume automation, so narrative beats
+    can raise or lower the bed without touching the baseline mix loudness.
+    """
     if duration_seconds <= 0:
         raise ValueError("Music bed duration must be positive")
     ffmpeg, _ = _tool_paths()
@@ -34,6 +70,8 @@ def build_music_bed(duration_seconds: float, output: Path, volume: float = 0.35)
         f"afade=t=in:st=0:d=1,afade=t=out:st={fade_out_start:.3f}:d=1,"
         "aformat=sample_rates=48000:channel_layouts=stereo"
     )
+    if intensity_sections:
+        filters += f",volume=volume='{_intensity_expression(intensity_sections)}':eval=frame"
     result = subprocess.run(
         [
             ffmpeg, "-y", "-v", "error",

@@ -181,16 +181,36 @@ def test_script_input_always_uses_director(worker: Worker, monkeypatch):
 def test_director_metadata_is_passed_into_render_pipeline(worker: Worker, monkeypatch):
     repo = JobRepository()
     repo.create(worker_module.Job(**_brief_job("job_director_metadata")))
-    provider = FakeProvider([plan_text()])
+    provider = FakeProvider(
+        [
+            plan_text(
+                beats=[
+                    {
+                        "role": "hook",
+                        "scene_ids": ["scene_001"],
+                        "purpose": "Grab attention fast.",
+                    },
+                    {
+                        "role": "explanation",
+                        "scene_ids": ["scene_002"],
+                        "purpose": "Show how time dilates.",
+                    },
+                ]
+            )
+        ]
+    )
     monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
     captured = {}
     monkeypatch.setattr(
         worker,
         "_render_and_complete",
-        lambda job, spec: captured.update(job=job, spec=spec),
+        lambda job, spec, beat_roles=None: captured.update(
+            job=job, spec=spec, beat_roles=beat_roles
+        ),
     )
     claimed = repo.claim_next_queued(worker.worker_id)
     worker._execute_directed_job(claimed)
     assert captured["job"].narration_script == "Time behaves differently near a black hole."
     assert captured["job"].title == "The Clock and the Black Hole"
     assert len(captured["spec"].scenes) == 2
+    assert captured["beat_roles"] == {"scene_001": "hook", "scene_002": "explanation"}

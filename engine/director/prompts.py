@@ -39,6 +39,10 @@ Shot plan (required for every scene; communicate the story through the shot, not
 
 Narration binding (required for every scene): "narration" holds the EXACT sentence(s) from narration_script this scene covers. The bindings across all scenes, in scene order, must reconstruct narration_script word for word: no omitted text, no overlaps, no reordered sentences.
 
+Optional sound accents per scene: "audio_events": [{"event": "whoosh" | "tick" | "impact", "at": <0-1 fraction of the scene where the accent lands>}]. Declare at most 4, and only where the accent reinforces a concrete visual moment (a door opening, a diagram node connecting, a revelation landing). Declared events replace the automatic scene-type accents for that scene, so declare the transition accent too when the scene entrance needs one. Never decorate every scene; intentional silence is correct.
+
+Music intensity follows the narrative beats automatically: escalation and revelation raise the bed, reflection and context lower it. Do not compensate for this in scene design.
+
 Do not place the same 2D family three or more times in a row, and do not use the same shot_type five or more times in a row; vary treatments on purpose. Movement must reinforce meaning: push in for realisations, pull back to reveal context, hold static for weight.
 Visual balance rules:
 - Use kinetic_type at most once per storyboard; it is a punctuation beat, not a
