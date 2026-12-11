@@ -8,7 +8,7 @@ gate between the director and the renderers.
 
 ## The families
 
-Eight motion-graphics families (`engine/animation/families.py`), rendered by
+Ten motion-graphics families (`engine/animation/families.py`), rendered by
 the `FamilyScene` Remotion composition:
 
 | Family | Purpose | Key fields |
@@ -21,11 +21,34 @@ the `FamilyScene` Remotion composition:
 | `quote_insight` | Pull quote or insight panel | `quote`, optional `attribution`, `kind` |
 | `atmospheric_metaphor` | Abstract visual symbolism | `label`, `motif` (waves / orbit / particles / light_rays / geometric) |
 | `infographic` | Metrics and magnitudes | 1-4 `metrics` (label / value / detail), optional `headline` |
+| `character_scene` | Character-driven storytelling | `character` (archetype figure / shadow / outline, pose standing / sitting / hunched, action idle / walking / hesitating / reaching / turning, accent_role), optional `environment`, optional `prop` (door / clock / mirror), optional `label` |
+| `environment_scene` | Environmental storytelling | `environment` (kind room / corridor / maze / abstract / memory, motion static / receding / expanding / looping, intensity 0-1), optional `label` |
+
+### Character continuity
+
+The archetype is the character's identity: the same archetype renders the same
+person across scenes — identical proportions, silhouette and color treatment.
+`figure` is the protagonist, `shadow` is the anxious or avoided self, and
+`outline` is memory or absence. When the director wants a recurring character,
+it reuses the same archetype instead of switching it scene to scene.
+
+### Directed camera
+
+When a scene carries a `ShotPlan` (`scene.shot`), the `DirectedCamera`
+component (`remotion/src/components/camera.tsx`) maps
+`scene.shot.camera_movement` (push_in, pull_back, pan_left, pan_right,
+tilt_up, tilt_down, drift, static) to frame-pure transforms on the subject,
+while the existing ambient `CameraMove` keeps operating on the background —
+subject and environment move independently. All transforms are pure functions
+of the frame, so renders are reproducible in any frame order.
 
 Legacy types still validate for stored specs and render unchanged:
 
 - `remotion_typography` — animated title card (`SceneClip` composition)
-- `blender_3d` — trusted Blender template with typed objects/camera/lighting
+- `blender_3d` — trusted Blender template with typed objects/camera/lighting;
+  may declare a 2D alternative via `fallback_scene` / `fallback_family`, which
+  the pipeline renders when the 3D render fails (and requires before starting
+  when Blender is unavailable)
 
 ## Validation rules (highlights)
 

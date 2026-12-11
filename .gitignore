@@ -16,3 +16,4 @@ data/
 __pycache__/
 *.egg-info/
 nohup.out
+remotion/.chrome-libs/

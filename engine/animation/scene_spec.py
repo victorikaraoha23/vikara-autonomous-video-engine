@@ -12,7 +12,10 @@ from engine.animation.families import (
     InfographicScene,
     KineticTypeScene,
     ProcessFlowScene,
+    CharacterScene,
+    EnvironmentScene,
     QuoteInsightScene,
+    SceneStoryMetadata,
 )
 
 SUPPORTED_FPS = {24, 25, 30, 60}
@@ -40,7 +43,7 @@ BLENDER_BACKGROUND_ROLES = Literal[
 ]
 
 
-class TypographyScene(BaseModel):
+class TypographyScene(SceneStoryMetadata):
     """2D animated text scene rendered with Remotion."""
 
     type: Literal["remotion_typography"] = "remotion_typography"
@@ -88,7 +91,21 @@ class BlenderRenderSettings(BaseModel):
     samples: int = Field(default=32, ge=1, le=4096)
 
 
-class BlenderScene(BaseModel):
+FALLBACK_SCENE_TYPES = Union[
+    CinematicHookScene,
+    KineticTypeScene,
+    ConceptDiagramScene,
+    ProcessFlowScene,
+    ComparisonScene,
+    QuoteInsightScene,
+    AtmosphericMetaphorScene,
+    InfographicScene,
+    CharacterScene,
+    EnvironmentScene,
+]
+
+
+class BlenderScene(SceneStoryMetadata):
     """3D scene built from trusted templates and the active brand palette."""
 
     type: Literal["blender_3d"] = "blender_3d"
@@ -102,6 +119,20 @@ class BlenderScene(BaseModel):
     camera: CameraMotion = CameraMotion()
     lighting: LightingPreset = LightingPreset()
     render: BlenderRenderSettings = BlenderRenderSettings()
+    fallback_scene: FALLBACK_SCENE_TYPES | None = None
+
+    @model_validator(mode="after")
+    def check_fallback_scene(self) -> "BlenderScene":
+        if self.fallback_scene is not None:
+            fallback_type = self.fallback_scene.type
+            if self.fallback_family is None:
+                self.fallback_family = fallback_type
+            elif self.fallback_family != fallback_type:
+                raise ValueError(
+                    "fallback_family must match fallback_scene.type: "
+                    f"{self.fallback_family} != {fallback_type}"
+                )
+        return self
 
 
 Scene = Union[
@@ -115,6 +146,8 @@ Scene = Union[
     QuoteInsightScene,
     AtmosphericMetaphorScene,
     InfographicScene,
+    CharacterScene,
+    EnvironmentScene,
 ]
 
 

@@ -8,7 +8,24 @@ and consumed by prompts, QA, and future revision logic.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+NARRATIVE_BEAT_ROLES: frozenset[str] = frozenset(
+    {
+        "hook",
+        "curiosity",
+        "context",
+        "conflict",
+        "escalation",
+        "revelation",
+        "explanation",
+        "reflection",
+        "resolution",
+        "cta",
+    }
+)
+
+LEGACY_BEAT_ROLES: frozenset[str] = frozenset({"development", "key_insight"})
 
 
 class ContentUnderstanding(BaseModel):
@@ -52,6 +69,16 @@ class NarrativeStructure(BaseModel):
 class NarrativeBeat(BaseModel):
     """Maps one narrative role onto one or more scene ids."""
 
-    role: str = Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")
+    role: str
     scene_ids: list[str] = Field(min_length=1, max_length=8)
     purpose: str = Field(min_length=3, max_length=300)
+
+    @field_validator("role")
+    @classmethod
+    def check_role(cls, value: str) -> str:
+        allowed = NARRATIVE_BEAT_ROLES | LEGACY_BEAT_ROLES
+        if value not in allowed:
+            raise ValueError(
+                f"beat role must be one of {sorted(NARRATIVE_BEAT_ROLES)}; got {value!r}"
+            )
+        return value

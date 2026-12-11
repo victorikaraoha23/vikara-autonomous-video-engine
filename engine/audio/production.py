@@ -37,6 +37,21 @@ logger = logging.getLogger(__name__)
 
 NARRATION_ATTEMPTS = 3
 
+MUSIC_INTENSITY_BY_ROLE = {
+    "hook": 1.25,
+    "curiosity": 1.0,
+    "context": 0.9,
+    "conflict": 1.1,
+    "escalation": 1.35,
+    "revelation": 1.2,
+    "explanation": 0.9,
+    "reflection": 0.85,
+    "resolution": 1.0,
+    "cta": 1.1,
+    "development": 1.0,
+    "key_insight": 1.15,
+}
+
 
 class AudioError(Exception):
     """Transient audio production failure (retryable)."""
@@ -55,6 +70,7 @@ def plan_job_audio(
     include_captions: bool = True,
     provider: NarrationProvider | None = None,
     tone: str | None = None,
+    beat_roles: dict[str, str] | None = None,
 ) -> dict:
     """Produce all audio for one job and write the audio manifest."""
     settings = get_settings()
@@ -140,24 +156,29 @@ def plan_job_audio(
         for scene_index, (scene, timeline_entry) in enumerate(zip(spec.scenes, timeline.entries)):
             scene_start = timeline_entry.start_frame / timeline.fps
             scene_duration = timeline_entry.duration_frames / timeline.fps
+            declared = getattr(scene, "audio_events", None) or []
             events: list[tuple[str, float]] = []
-            if scene_index > 0:
-                events.append(("whoosh", scene_start + 0.03))
-            if scene.type == "cinematic_hook":
-                events.append(("impact", scene_start + 0.05))
-            elif scene.type == "concept_diagram":
-                events.append(("tick", scene_start + scene_duration * 0.52))
-            elif scene.type == "process_flow":
-                steps = getattr(scene, "steps", [])
-                for step_index in range(min(len(steps), 4)):
-                    events.append((
-                        "tick",
-                        scene_start + scene_duration * (step_index + 1) / (len(steps) + 1),
-                    ))
-            elif scene.type == "quote_insight":
-                events.append(("impact", scene_start + scene_duration * 0.62))
-            elif scene.type == "atmospheric_metaphor":
-                events.append(("whoosh", scene_start + scene_duration * 0.35))
+            if declared:
+                for item in declared:
+                    events.append((item.event, scene_start + scene_duration * item.at))
+            else:
+                if scene_index > 0:
+                    events.append(("whoosh", scene_start + 0.03))
+                if scene.type == "cinematic_hook":
+                    events.append(("impact", scene_start + 0.05))
+                elif scene.type == "concept_diagram":
+                    events.append(("tick", scene_start + scene_duration * 0.52))
+                elif scene.type == "process_flow":
+                    steps = getattr(scene, "steps", [])
+                    for step_index in range(min(len(steps), 4)):
+                        events.append((
+                            "tick",
+                            scene_start + scene_duration * (step_index + 1) / (len(steps) + 1),
+                        ))
+                elif scene.type == "quote_insight":
+                    events.append(("impact", scene_start + scene_duration * 0.62))
+                elif scene.type == "atmospheric_metaphor":
+                    events.append(("whoosh", scene_start + scene_duration * 0.35))
 
             for event_index, (event_name, start_seconds) in enumerate(events):
                 target = sfx_dir / f"{scene.scene_id}_{event_name}_{event_index}.wav"
@@ -172,9 +193,25 @@ def plan_job_audio(
     music_entry: dict | None = None
     if include_music:
         music_path = audio_dir / "music.wav"
+        intensity_sections: list[tuple[float, float, float]] = []
+        if beat_roles:
+            for entry in timeline.entries:
+                role = beat_roles.get(entry.scene_id)
+                multiplier = MUSIC_INTENSITY_BY_ROLE.get(role, 1.0) if role else 1.0
+                if multiplier != 1.0:
+                    intensity_sections.append(
+                        (
+                            round(entry.start_frame / timeline.fps, 3),
+                            round(entry.end_frame / timeline.fps, 3),
+                            multiplier,
+                        )
+                    )
         try:
             music_module.build_music_bed(
-                timeline.total_seconds, music_path, volume=settings.music_volume
+                timeline.total_seconds,
+                music_path,
+                volume=settings.music_volume,
+                intensity_sections=intensity_sections or None,
             )
         except (RuntimeError, ValueError) as exc:
             raise AudioError(f"Music bed failed: {exc}") from exc
@@ -184,6 +221,10 @@ def plan_job_audio(
             "source": "procedural_ffmpeg",
             "license": "original_generated_asset",
             "duration_seconds": round(probed["duration_seconds"], 3),
+            "intensity_sections": [
+                {"start_seconds": start, "end_seconds": end, "multiplier": multiplier}
+                for start, end, multiplier in intensity_sections
+            ],
             "status": "validated",
         }
 
