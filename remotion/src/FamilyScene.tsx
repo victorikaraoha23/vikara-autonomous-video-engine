@@ -8,6 +8,9 @@ import { CircularProcess, ConceptDiagram, FeedbackLoop } from "./components/diag
 import { ComparisonPanel, InsightPanel, MetricCard, ScaleComparison, StepSequence } from "./components/infographics";
 import { AbstractOrbit, FloatingParticles, GeometricShapes, LayeredWaves, LightRays, NeuralNetwork } from "./components/atmosphere";
 import { CameraMove, DepthBackdrop, DirectedCamera } from "./components/camera";
+import { BackgroundActionLayer, LightingOverlay } from "./components/lighting";
+import { colorTreatmentFilter, framingTransform, resolveShotExecution, type ShotExecution } from "./lib/shotContract";
+import type { ShotPlan } from "./lib/shotPlan";
 import { CharacterFigure, SceneProp, type CharacterAction, type CharacterArchetype, type CharacterPose } from "./components/characters";
 import { EnvironmentView, type EnvironmentKind, type EnvironmentMotion } from "./components/environments";
 import { SceneTransition, type TransitionName } from "./components/transitions";
@@ -50,7 +53,13 @@ function Motif({ motif }: { motif: string }) {
   return <FloatingParticles />;
 }
 
-function FamilyBody({ scene }: { scene: FamilySceneProps["scene"] }) {
+function FamilyBody({
+  scene,
+  shotExecution,
+}: {
+  scene: FamilySceneProps["scene"];
+  shotExecution: ShotExecution;
+}) {
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
   const settle = Math.min(entranceProgress(frame, fps), exitProgress(frame, durationInFrames, fps));
@@ -171,14 +180,23 @@ function FamilyBody({ scene }: { scene: FamilySceneProps["scene"] }) {
       );
     case "character_scene": {
       const character = (scene.character ?? {}) as Record<string, string>;
+      const declaredAction = String(character.action ?? "idle");
+      const characterAction =
+        declaredAction === "idle" && shotExecution.subjectAction !== "idle"
+          ? shotExecution.subjectAction
+          : declaredAction;
       const environment = scene.environment as Record<string, unknown> | null;
+      const environmentMotion =
+        environment && String(environment.motion ?? "static") === "static" && shotExecution.environmentAction !== "static"
+          ? shotExecution.environmentAction
+          : String(environment?.motion ?? "static");
       const prop = String(scene.prop ?? "none");
       return (
         <AbsoluteFill>
           {environment ? (
             <EnvironmentView
               kind={String(environment.kind) as EnvironmentKind}
-              motion={String(environment.motion ?? "static") as EnvironmentMotion}
+              motion={environmentMotion as EnvironmentMotion}
               intensity={typeof environment.intensity === "number" ? environment.intensity : 0.5}
               seed={`${scene.scene_id}-environment`}
             />
@@ -198,7 +216,7 @@ function FamilyBody({ scene }: { scene: FamilySceneProps["scene"] }) {
               seed={String(scene.scene_id)}
               archetype={String(character.archetype ?? "figure") as CharacterArchetype}
               pose={String(character.pose ?? "standing") as CharacterPose}
-              action={String(character.action ?? "idle") as CharacterAction}
+              action={characterAction as CharacterAction}
               accentRole={(character.accent_role ?? "accent_primary") as never}
             />
           </AbsoluteFill>
@@ -215,11 +233,15 @@ function FamilyBody({ scene }: { scene: FamilySceneProps["scene"] }) {
     }
     case "environment_scene": {
       const environment = (scene.environment ?? {}) as Record<string, unknown>;
+      const environmentMotion =
+        String(environment.motion ?? "static") === "static" && shotExecution.environmentAction !== "static"
+          ? shotExecution.environmentAction
+          : String(environment.motion ?? "static");
       return (
         <AbsoluteFill>
           <EnvironmentView
             kind={String(environment.kind ?? "abstract") as EnvironmentKind}
-            motion={String(environment.motion ?? "static") as EnvironmentMotion}
+            motion={environmentMotion as EnvironmentMotion}
             intensity={typeof environment.intensity === "number" ? environment.intensity : 0.5}
             seed={`${scene.scene_id}-environment`}
           />
@@ -284,23 +306,35 @@ export const FamilyScene: React.FC<FamilySceneProps> = ({ scene }) => {
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
   const progress = frame / Math.max(1, durationInFrames);
+  const shotExecution = resolveShotExecution(
+    scene.shot as ShotPlan | undefined,
+    String(scene.scene_id),
+  );
+  const contentFilter = colorTreatmentFilter(shotExecution.colorTreatment);
   const content = (
     <FadeThrough>
       <AbsoluteFill style={{ background: color("background_base") }}>
         <CameraMove seed={scene.scene_id}>
           <AtmosphericBackground seed={scene.scene_id} />
           <DepthBackdrop seed={`${scene.scene_id}-depth`} />
+          <BackgroundActionLayer
+            action={shotExecution.backgroundAction}
+            seed={`${scene.scene_id}-bgaction`}
+          />
         </CameraMove>
         <SafeAreaFrame>
           <DirectedCamera
-            movement={
-              (scene.shot as Record<string, unknown> | undefined)?.camera_movement as string | undefined
-            }
+            movement={shotExecution.cameraMovement}
             seed={`${scene.scene_id}-camera`}
           >
-            <FamilyBody scene={scene} />
+            <AbsoluteFill style={{ filter: contentFilter === "none" ? undefined : contentFilter }}>
+              <AbsoluteFill style={{ transform: framingTransform(shotExecution.shotType) }}>
+                <FamilyBody scene={scene} shotExecution={shotExecution} />
+              </AbsoluteFill>
+            </AbsoluteFill>
           </DirectedCamera>
         </SafeAreaFrame>
+        <LightingOverlay direction={shotExecution.lightingDirection} />
         <BrandMark />
         <SceneProgress progress={progress} />
       </AbsoluteFill>
