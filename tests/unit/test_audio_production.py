@@ -325,6 +325,41 @@ class TestDeclaredAudioEvents:
         scene_002 = [
             effect for effect in manifest["sound_effects"] if effect["scene_id"] == "scene_002"
         ]
+        assert scene_002 == []
+
+    def test_absent_audio_events_keep_semantic_defaults(self, tmp_path: Path):
+        spec = VideoSpec.model_validate(
+            {
+                "title": "t",
+                "width": 320,
+                "height": 568,
+                "fps": 30,
+                "scenes": [
+                    {
+                        "type": "cinematic_hook",
+                        "scene_id": "scene_001",
+                        "duration_seconds": 2.0,
+                        "headline": "Your thoughts repeat",
+                    },
+                    {
+                        "type": "quote_insight",
+                        "scene_id": "scene_002",
+                        "duration_seconds": 2.0,
+                        "quote": "Notice the loop.",
+                    },
+                ],
+            }
+        )
+        manifest = plan_job_audio(
+            spec,
+            "Your mind repeats a thought. You can interrupt the loop.",
+            "job_auto_sfx",
+            tmp_path,
+            provider=FakeTTS(),
+        )
+        scene_002 = [
+            effect for effect in manifest["sound_effects"] if effect["scene_id"] == "scene_002"
+        ]
         assert [effect["event"] for effect in scene_002] == ["whoosh", "impact"]
 
 

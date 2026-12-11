@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from typing import get_args
+
 import pytest
 from pydantic import ValidationError
 
-from engine.animation.scene_spec import BlenderScene, VideoSpec
+from engine.animation.families import FALLBACK_FAMILY_NAMES
+from engine.animation.scene_spec import FALLBACK_SCENE_TYPES, BlenderScene, VideoSpec
 
 
 def _typography(**overrides) -> dict:
@@ -106,3 +109,20 @@ def test_legacy_raw_blender_colors_do_not_override_brand_roles():
 def test_accepts_trusted_blender_hero_templates(template):
     scene = BlenderScene.model_validate(_blender(template=template))
     assert scene.template == template
+
+
+def test_fallback_family_registry_matches_fallback_scene_types():
+    scene_types = {
+        get_args(model.model_fields["type"].annotation)[0]
+        for model in FALLBACK_SCENE_TYPES.__args__
+    }
+    family_names = set(get_args(FALLBACK_FAMILY_NAMES))
+    assert scene_types == family_names
+
+
+@pytest.mark.parametrize("fallback_type", ["character_scene", "environment_scene"])
+def test_blender_fallback_accepts_every_declared_family(fallback_type):
+    scene = BlenderScene.model_validate(
+        _blender(fallback_family=fallback_type)
+    )
+    assert scene.fallback_family == fallback_type

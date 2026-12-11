@@ -31,10 +31,33 @@ def split_sentences(text: str) -> list[str]:
     return [part for part in parts if part]
 
 
+def _declared_segments(
+    narration_script: str, spec: VideoSpec, timeline: MasterTimeline
+) -> list[NarrationSegment] | None:
+    """Use per-scene narration bindings when they reconstruct the script."""
+    texts = [getattr(scene, "narration", None) for scene in spec.scenes]
+    if any(not (text or "").strip() for text in texts):
+        return None
+    declared = " ".join(" ".join((text or "").split()) for text in texts)
+    if declared != " ".join(narration_script.split()):
+        return None
+    return [
+        NarrationSegment(
+            scene_id=entry.scene_id,
+            text=(text or "").strip(),
+            start_seconds=entry.start_frame / timeline.fps,
+        )
+        for entry, text in zip(timeline.entries, texts)
+    ]
+
+
 def allocate_segments(
     narration_script: str, spec: VideoSpec, timeline: MasterTimeline
 ) -> list[NarrationSegment]:
-    """Assign sentences to scenes, weighted by each scene's duration."""
+    """Assign narration to scenes: declared bindings first, then duration weights."""
+    declared = _declared_segments(narration_script, spec, timeline)
+    if declared is not None:
+        return declared
     sentences = split_sentences(narration_script)
     if not sentences or not timeline.entries:
         return []

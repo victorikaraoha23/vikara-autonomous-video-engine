@@ -34,6 +34,7 @@ COLOR_TREATMENTS = Literal[
 FALLBACK_FAMILY_NAMES = Literal[
     "cinematic_hook", "kinetic_type", "concept_diagram", "process_flow",
     "comparison", "quote_insight", "atmospheric_metaphor", "infographic",
+    "character_scene", "environment_scene",
 ]
 
 

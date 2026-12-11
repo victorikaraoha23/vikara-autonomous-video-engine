@@ -198,7 +198,10 @@ class TestNarrationBinding:
 
     def test_blank_binding_rejected(self):
         plan = _multi_scene_plan(
-            [_scene("scene_001", "cinematic_hook"), _scene("scene_002", "process_flow")]
+            [
+                _scene("scene_001", "cinematic_hook", shot=_shot(shot_type="establishing")),
+                _scene("scene_002", "process_flow", shot=_shot(shot_type="close_up")),
+            ]
         )
         plan["spec"]["scenes"][0]["narration"] = "   "
         with pytest.raises(StoryboardValidationError):
@@ -211,7 +214,10 @@ class TestNarrationBinding:
 class TestStructuralRules:
     def test_scene_missing_from_beats_rejected(self):
         plan = _multi_scene_plan(
-            [_scene("scene_001", "cinematic_hook"), _scene("scene_002", "process_flow")]
+            [
+                _scene("scene_001", "cinematic_hook", shot=_shot(shot_type="establishing")),
+                _scene("scene_002", "process_flow", shot=_shot(shot_type="close_up")),
+            ]
         )
         plan["beats"] = [
             {"role": "hook", "scene_ids": ["scene_001"], "purpose": "Grab attention fast."}
@@ -221,7 +227,10 @@ class TestStructuralRules:
 
     def test_beat_covering_scene_twice_rejected(self):
         plan = _multi_scene_plan(
-            [_scene("scene_001", "cinematic_hook"), _scene("scene_002", "process_flow")]
+            [
+                _scene("scene_001", "cinematic_hook", shot=_shot(shot_type="establishing")),
+                _scene("scene_002", "process_flow", shot=_shot(shot_type="close_up")),
+            ]
         )
         plan["beats"] = [
             {
@@ -235,7 +244,10 @@ class TestStructuralRules:
 
     def test_beat_with_unknown_scene_rejected(self):
         plan = _multi_scene_plan(
-            [_scene("scene_001", "cinematic_hook"), _scene("scene_002", "process_flow")]
+            [
+                _scene("scene_001", "cinematic_hook", shot=_shot(shot_type="establishing")),
+                _scene("scene_002", "process_flow", shot=_shot(shot_type="close_up")),
+            ]
         )
         plan["beats"] = [
             {
@@ -299,7 +311,10 @@ class TestStructuralRules:
 
 class TestStoryboardWarnings:
     def test_missing_shots_warned(self):
-        plan = validate_plan(valid_plan())
+        legacy_plan = valid_plan()
+        for scene in legacy_plan["spec"]["scenes"]:
+            scene.pop("shot", None)
+        plan = validate_plan(legacy_plan)
         warnings = storyboard_warnings(plan)
         assert any("no shot plan" in warning for warning in warnings)
 
@@ -384,7 +399,10 @@ class TestStoryboardDocument:
 class TestDirectorRepairLoop:
     def test_structural_violation_triggers_repair_then_permanent_failure(self):
         bad_plan = _multi_scene_plan(
-            [_scene("scene_001", "cinematic_hook"), _scene("scene_002", "process_flow")]
+            [
+                _scene("scene_001", "cinematic_hook", shot=_shot(shot_type="establishing")),
+                _scene("scene_002", "process_flow", shot=_shot(shot_type="close_up")),
+            ]
         )
         bad_plan["beats"] = [
             {"role": "hook", "scene_ids": ["scene_001"], "purpose": "Grab attention fast."}
@@ -396,13 +414,19 @@ class TestDirectorRepairLoop:
 
     def test_structural_violation_repaired_on_second_response(self):
         bad_plan = _multi_scene_plan(
-            [_scene("scene_001", "cinematic_hook"), _scene("scene_002", "process_flow")]
+            [
+                _scene("scene_001", "cinematic_hook", shot=_shot(shot_type="establishing")),
+                _scene("scene_002", "process_flow", shot=_shot(shot_type="close_up")),
+            ]
         )
         bad_plan["beats"] = [
             {"role": "hook", "scene_ids": ["scene_001"], "purpose": "Grab attention fast."}
         ]
         good_plan = _multi_scene_plan(
-            [_scene("scene_001", "cinematic_hook"), _scene("scene_002", "process_flow")]
+            [
+                _scene("scene_001", "cinematic_hook", shot=_shot(shot_type="establishing")),
+                _scene("scene_002", "process_flow", shot=_shot(shot_type="close_up")),
+            ]
         )
         good_plan["beats"] = [
             {

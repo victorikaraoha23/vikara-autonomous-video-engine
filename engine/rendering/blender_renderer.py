@@ -131,7 +131,14 @@ def _render_env() -> dict:
 
     env = dict(os.environ)
     settings = get_settings()
-    extra_dirs = [str(Path(__file__).resolve().parents[2] / "blender" / "lib")]
+    extra_dirs = [
+        str(Path(__file__).resolve().parents[2] / "blender" / "lib"),
+        str(
+            Path(__file__).resolve().parents[2]
+            / "remotion"
+            / ".chrome-libs"
+        ),
+    ]
     if settings.renderer_lib_path:
         extra_dirs.append(settings.renderer_lib_path)
     extra_dirs = [d for d in extra_dirs if Path(d).exists()]

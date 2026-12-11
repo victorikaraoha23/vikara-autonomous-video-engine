@@ -130,6 +130,11 @@ def plan_job_audio(
                 model=getattr(provider, "model", None),
             )
             sync = fit_segment_to_scene(file_path, scene_duration, lead_in=lead_in)
+        if sync.get("error") or sync.get("still_overruns"):
+            raise PermanentJobError(
+                f"{segment.scene_id}: narration cannot fit its scene slot: "
+                f"{sync.get('error') or 'fitted audio still overruns the scene'}"
+            )
         duration = sync["fitted_duration_seconds"]
         entry.update(
             voice=delivery_voice,
@@ -156,12 +161,13 @@ def plan_job_audio(
         for scene_index, (scene, timeline_entry) in enumerate(zip(spec.scenes, timeline.entries)):
             scene_start = timeline_entry.start_frame / timeline.fps
             scene_duration = timeline_entry.duration_frames / timeline.fps
-            declared = getattr(scene, "audio_events", None) or []
+            declared = list(getattr(scene, "audio_events", None) or [])
+            declared_silence = getattr(scene, "audio_events", None) is not None
             events: list[tuple[str, float]] = []
             if declared:
                 for item in declared:
                     events.append((item.event, scene_start + scene_duration * item.at))
-            else:
+            elif not declared_silence:
                 if scene_index > 0:
                     events.append(("whoosh", scene_start + 0.03))
                 if scene.type == "cinematic_hook":

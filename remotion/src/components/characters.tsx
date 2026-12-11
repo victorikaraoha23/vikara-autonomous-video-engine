@@ -61,7 +61,7 @@ export const CharacterFigure: React.FC<{
   const entrance = entranceProgress(frame, fps);
   const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
 
-  const breathe = Math.sin((frame / fps) * 1.6 + phase) * 2;
+  const breathe = Math.sin((frame / fps) * 1.6 + phase) * 2 * (action === "hesitating" ? 0.35 : 1);
   const stride = Math.sin((frame / fps) * 4.4 + phase);
 
   let bodyX = 0;
@@ -92,8 +92,8 @@ export const CharacterFigure: React.FC<{
   const hipY = sitting ? 40 : 0;
   const torsoTilt = hunch ? 14 * DEG : bodyLean * DEG;
 
-  const headY = -196 + (hunch ? 14 : 0) + breathe * 0.4 + bodyY;
-  const shoulderY = -150 + (hunch ? 10 : 0) + breathe * 0.2 + bodyY;
+  const headY = -196 + (hunch ? 14 : 0) + breathe * 0.4 + bodyY + (action === "hesitating" ? 3 : 0);
+  const shoulderY = -150 + (hunch ? 10 : 0) + breathe * 0.2 + bodyY - (action === "hesitating" ? 4 : 0);
   const hipCenterY = -20 + hipY + bodyY;
 
   const armAngle = (side: number) => 14 * side + armPhase * 22 * side;
@@ -156,16 +156,14 @@ export const CharacterFigure: React.FC<{
         overflow: "visible",
       }}
     >
-      {archetype === "shadow" ? (
-        <ellipse
-          cx={0}
-          cy={hipCenterY + thigh + shin + 6}
-          rx={90}
-          ry={12}
-          fill={accent}
-          opacity={0.16}
-        />
-      ) : null}
+      <ellipse
+        cx={0}
+        cy={hipCenterY + thigh + shin + 6}
+        rx={90}
+        ry={12}
+        fill={archetype === "shadow" ? accent : color("background_ink")}
+        opacity={archetype === "shadow" ? 0.16 : 0.3}
+      />
       <line
         x1={leftLeg.hx}
         y1={leftLeg.hy}

@@ -117,3 +117,34 @@ Environment notes (sandbox-specific):
 - The pilot was watched via sampled frames and technical probes in this
   environment; a full-frame-rate human review on target hardware is still
   recommended before publishing.
+
+## Remediation re-render (update-dev)
+
+The post-remediation re-render surfaced two real defects that the
+hardened pipeline now catches instead of silently absorbing:
+
+1. **Audio segmentation ignored declared narration bindings**
+   (`engine/audio/segments.py`). `allocate_segments` re-chunked the script
+   proportionally to scene durations, so a scene's voiced text could differ
+   from its storyboard narration binding (scene 3 received scene 4's
+   sentence when its slot grew). `allocate_segments` now uses the per-scene
+   `narration` bindings whenever they reconstruct the script exactly, and
+   falls back to proportional chunking for legacy specs without bindings.
+2. **Scene 3 narration exceeded the tempo ceiling**
+   (`examples/pilot_overthinking.plan.json`). The scene 3 take measures
+   9.77 s against a 7.0 s slot (required tempo 1.48 > 1.35 ceiling). The
+   old pipeline fitted it to 7.27 s and overran the slot silently; the
+   hardened sync now fails validation. The slot was lengthened to 8.0 s
+   (tempo 1.29) with 0.5 s returned to scenes 6 and 7; total stays 71 s.
+
+Environment note: Edge TTS became unavailable mid-session
+(`ConnectionClosedBeforeAudio`, service-side rate limiting), so the
+re-render reused the previously synthesized, validated per-scene takes via
+the existing `_reuse_existing` path; no take was re-billed or re-synthesized.
+
+Re-render results: 71.00 s, 1080x1920, 30 fps, h264/yuv420p, audio present;
+technical QA 14/14 checks pass (peak −2.2 dBFS, −16.0 LUFS, no black or
+frozen frames); scene 6 rendered through its declared 2D fallback
+(`fallback_from: blender_3d`); 24 sampled frames plus contact sheet reviewed
+as images (consistent identity, distinct scenes, consistent character
+silhouettes, readable captions, intentional fade-through-black cuts).

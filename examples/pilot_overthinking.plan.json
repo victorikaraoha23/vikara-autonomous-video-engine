@@ -43,52 +43,72 @@
   "beats": [
     {
       "role": "hook",
-      "scene_ids": ["scene_001"],
+      "scene_ids": [
+        "scene_001"
+      ],
       "purpose": "Promise a mechanism behind a familiar feeling before explaining anything"
     },
     {
       "role": "curiosity",
-      "scene_ids": ["scene_002"],
+      "scene_ids": [
+        "scene_002"
+      ],
       "purpose": "Anchor the topic in a recognizable 2 a.m. overthinking moment"
     },
     {
       "role": "context",
-      "scene_ids": ["scene_003"],
+      "scene_ids": [
+        "scene_003"
+      ],
       "purpose": "Introduce rumination as a self-feeding loop through a receding corridor"
     },
     {
       "role": "conflict",
-      "scene_ids": ["scene_004"],
+      "scene_ids": [
+        "scene_004"
+      ],
       "purpose": "Frame open questions as threats the brain insists on solving tonight"
     },
     {
       "role": "escalation",
-      "scene_ids": ["scene_005"],
+      "scene_ids": [
+        "scene_005"
+      ],
       "purpose": "Visualize branching outcomes as an expanding maze"
     },
     {
       "role": "revelation",
-      "scene_ids": ["scene_006"],
+      "scene_ids": [
+        "scene_006"
+      ],
       "purpose": "Reveal that the loop is rehearsal, not problem solving"
     },
     {
       "role": "explanation",
-      "scene_ids": ["scene_007"],
+      "scene_ids": [
+        "scene_007"
+      ],
       "purpose": "Diagram the mechanism: uncertainty in, simulation out, nothing new enters"
     },
     {
       "role": "reflection",
-      "scene_ids": ["scene_008"],
+      "scene_ids": [
+        "scene_008"
+      ],
       "purpose": "Turn inward: the exit is noticing the loop from inside it"
     },
     {
       "role": "resolution",
-      "scene_ids": ["scene_009"],
+      "scene_ids": [
+        "scene_009"
+      ],
       "purpose": "Deliver the actionable resolution: name the loop and it loosens"
     },
     {
       "role": "cta",
-      "scene_ids": ["scene_010"],
+      "scene_ids": [
+        "scene_010"
+      ],
       "purpose": "Close with the channel promise: decode one pattern at a time"
     }
   ],
@@ -109,7 +129,12 @@
         "kicker": "Loop Lore",
         "motif": "particles",
         "narration": "Your brain is not broken. It is just doing its job too well.",
-        "audio_events": [{ "event": "impact", "at": 0.08 }],
+        "audio_events": [
+          {
+            "event": "impact",
+            "at": 0.08
+          }
+        ],
         "shot": {
           "shot_type": "establishing",
           "camera_movement": "static",
@@ -141,7 +166,12 @@
         },
         "prop": "clock",
         "narration": "It is 2 a.m. The day is over, but your mind starts replaying every conversation you had.",
-        "audio_events": [{ "event": "tick", "at": 0.35 }],
+        "audio_events": [
+          {
+            "event": "tick",
+            "at": 0.35
+          }
+        ],
         "shot": {
           "shot_type": "medium",
           "camera_movement": "drift",
@@ -158,7 +188,7 @@
       {
         "type": "environment_scene",
         "scene_id": "scene_003",
-        "duration_seconds": 7.0,
+        "duration_seconds": 8.0,
         "transition_in": "cut",
         "transition_out": "directional_wipe",
         "label": "rumination",
@@ -199,7 +229,12 @@
         },
         "prop": "door",
         "narration": "The brain treats every open question like a threat that must be solved tonight.",
-        "audio_events": [{ "event": "tick", "at": 0.5 }],
+        "audio_events": [
+          {
+            "event": "tick",
+            "at": 0.5
+          }
+        ],
         "shot": {
           "shot_type": "medium",
           "camera_movement": "push_in",
@@ -226,7 +261,12 @@
           "intensity": 0.85
         },
         "narration": "So it imagines outcomes. Then outcomes of outcomes. The maze grows with every step.",
-        "audio_events": [{ "event": "whoosh", "at": 0.45 }],
+        "audio_events": [
+          {
+            "event": "whoosh",
+            "at": 0.45
+          }
+        ],
         "shot": {
           "shot_type": "wide",
           "camera_movement": "pull_back",
@@ -241,17 +281,21 @@
       {
         "type": "blender_3d",
         "scene_id": "scene_006",
-        "duration_seconds": 8.0,
+        "duration_seconds": 7.5,
         "transition_in": "scale_blend",
         "transition_out": "light_sweep",
         "template": "thought_loop",
-        "visual_goal": "A luminous torus knot loops through itself in cinematic dark space, rehearsing the same rotation without progress while the camera dollies in and the loop visibly tightens",
+        "visual_goal": "A luminous torus knot loops through itself in cinematic dark space, turns in place, rehearsing the same rotation without progress while the camera dollies in and the loop visibly tightens",
         "background_role": "background_ink",
         "objects": [
           {
             "asset_id": "loop_core",
             "geometry": "torus_knot",
-            "position": [0.0, 0.0, 0.0],
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
             "scale": 1.6,
             "color_role": "accent_primary",
             "spin": "clockwise"
@@ -259,7 +303,11 @@
           {
             "asset_id": "echo",
             "geometry": "icosphere",
-            "position": [2.4, 0.6, -1.0],
+            "position": [
+              2.4,
+              0.6,
+              -1.0
+            ],
             "scale": 0.6,
             "color_role": "support_cyan",
             "spin": "counter_clockwise"
@@ -280,15 +328,21 @@
         },
         "narration": "Here is the twist: the loop is not solving anything. It is just rehearsal.",
         "audio_events": [
-          { "event": "tick", "at": 0.25 },
-          { "event": "impact", "at": 0.65 }
+          {
+            "event": "tick",
+            "at": 0.25
+          },
+          {
+            "event": "impact",
+            "at": 0.65
+          }
         ],
         "shot": {
           "shot_type": "abstract",
           "camera_movement": "push_in",
           "framing": "the loop object centred, slowly tightening as the camera approaches",
           "subject": "the thought loop itself",
-          "subject_action": "rehearsing the same rotation without progress",
+          "subject_action": "turns in place, rehearsing the same rotation without progress",
           "environment": "cinematic dark void",
           "lighting_direction": "back_light",
           "color_treatment": "signature_accent",
@@ -305,8 +359,14 @@
           "motif": "orbit",
           "narration": "Here is the twist: the loop is not solving anything. It is just rehearsal.",
           "audio_events": [
-            { "event": "tick", "at": 0.25 },
-            { "event": "impact", "at": 0.65 }
+            {
+              "event": "tick",
+              "at": 0.25
+            },
+            {
+              "event": "impact",
+              "at": 0.65
+            }
           ],
           "shot": {
             "shot_type": "abstract",
@@ -323,19 +383,43 @@
       {
         "type": "concept_diagram",
         "scene_id": "scene_007",
-        "duration_seconds": 8.0,
+        "duration_seconds": 7.5,
         "transition_in": "light_sweep",
         "transition_out": "cut",
         "title": "The rumination loop",
         "nodes": [
-          { "id": "uncertainty", "label": "Uncertainty", "role": "tension" },
-          { "id": "simulation", "label": "Simulation", "role": "primary" },
-          { "id": "rehearsal", "label": "Rehearsal", "role": "secondary" }
+          {
+            "id": "uncertainty",
+            "label": "Uncertainty",
+            "role": "tension"
+          },
+          {
+            "id": "simulation",
+            "label": "Simulation",
+            "role": "primary"
+          },
+          {
+            "id": "rehearsal",
+            "label": "Rehearsal",
+            "role": "secondary"
+          }
         ],
         "edges": [
-          { "from_node": "uncertainty", "to_node": "simulation", "style": "solid" },
-          { "from_node": "simulation", "to_node": "rehearsal", "style": "solid" },
-          { "from_node": "rehearsal", "to_node": "simulation", "style": "tension" }
+          {
+            "from_node": "uncertainty",
+            "to_node": "simulation",
+            "style": "solid"
+          },
+          {
+            "from_node": "simulation",
+            "to_node": "rehearsal",
+            "style": "solid"
+          },
+          {
+            "from_node": "rehearsal",
+            "to_node": "simulation",
+            "style": "tension"
+          }
         ],
         "layout": "radial",
         "narration": "Uncertainty goes in, simulation comes out. Each pass feels productive, but nothing new ever enters.",
@@ -371,7 +455,12 @@
         },
         "prop": "mirror",
         "narration": "The way out is not more thinking. It is noticing that you are inside the loop.",
-        "audio_events": [{ "event": "tick", "at": 0.6 }],
+        "audio_events": [
+          {
+            "event": "tick",
+            "at": 0.6
+          }
+        ],
         "shot": {
           "shot_type": "medium",
           "camera_movement": "push_in",
@@ -379,7 +468,7 @@
           "subject": "the overthinker noticing the loop",
           "subject_action": "turning to face the mirror",
           "environment": "the same dark room, now seen for what it is",
-          "background_action": "the looping room walls slow down",
+          "background_action": "dust drifts through the slowing room light",
           "lighting_direction": "front",
           "color_treatment": "warm_accent",
           "intent": "Reflection: the character turns and sees the loop from inside it; warmth returns as noticing begins"
@@ -394,7 +483,12 @@
         "quote": "Name the loop, and it loosens. Attention is the exit door.",
         "kind": "insight",
         "narration": "Name the loop, and it loosens. Attention is the exit door.",
-        "audio_events": [{ "event": "impact", "at": 0.15 }],
+        "audio_events": [
+          {
+            "event": "impact",
+            "at": 0.15
+          }
+        ],
         "shot": {
           "shot_type": "close_up",
           "camera_movement": "static",
@@ -413,10 +507,18 @@
         "transition_in": "cut",
         "transition_out": "cut",
         "phrase": "Decode one pattern at a time.",
-        "emphasis": ["Decode", "pattern"],
+        "emphasis": [
+          "Decode",
+          "pattern"
+        ],
         "motif": "gradient",
         "narration": "Follow Loop Lore, and decode one mental pattern at a time.",
-        "audio_events": [{ "event": "impact", "at": 0.1 }],
+        "audio_events": [
+          {
+            "event": "impact",
+            "at": 0.1
+          }
+        ],
         "shot": {
           "shot_type": "medium",
           "camera_movement": "drift",
