@@ -89,6 +89,81 @@ class BrokenConfigTTS:
         raise NarrationProviderConfigError("bad api key")
 
 
+class RecordingTTS:
+    name = "recording"
+
+    def __init__(self) -> None:
+        self.voices: list[str] = []
+        self.speeds: list[float] = []
+
+    def speak(self, text: str, *, voice: str, speed: float) -> NarrationResult:
+        self.voices.append(voice)
+        self.speeds.append(speed)
+        return NarrationResult(
+            data=_wav_bytes(0.4), content_type="audio/wav", model="fake-1", voice=voice
+        )
+
+
+class TestToneDelivery:
+    def test_tone_resolves_voice_and_speed(self, tmp_path: Path):
+        provider = RecordingTTS()
+        manifest = plan_job_audio(
+            _spec([2.0]),
+            "One sentence only.",
+            "job_tone1",
+            tmp_path,
+            provider=provider,
+            tone="calm",
+        )
+        assert provider.voices == ["en-US-AvaMultilingualNeural"]
+        assert provider.speeds == [pytest.approx(0.92)]
+        assert manifest["tone"] == "calm"
+        assert manifest["delivery_voice"] == "en-US-AvaMultilingualNeural"
+
+    def test_non_edge_voice_setting_falls_back_to_tone(self, tmp_path: Path):
+        from engine.config import get_settings
+
+        provider = RecordingTTS()
+        get_settings().narration_voice = "alloy"
+        manifest = plan_job_audio(
+            _spec([2.0]),
+            "One sentence only.",
+            "job_tone2",
+            tmp_path,
+            provider=provider,
+            tone="energetic",
+        )
+        assert provider.voices == ["en-US-AndrewMultilingualNeural"]
+        assert provider.speeds == [pytest.approx(1.12)]
+        assert manifest["delivery_voice"] == "en-US-AndrewMultilingualNeural"
+
+    def test_sync_summary_recorded(self, tmp_path: Path):
+        manifest = plan_job_audio(
+            _spec([2.0]),
+            "One sentence only.",
+            "job_tone3",
+            tmp_path,
+            provider=RecordingTTS(),
+            tone="conversational",
+        )
+        segment = manifest["segments"][0]
+        assert segment["sync"]["fitted"] is False
+        assert segment["sync"]["tempo"] == 1.0
+        assert manifest["sync"]["fitted_segments"] == 0
+        assert segment["start_seconds"] > 0
+
+    def test_unknown_tone_raises_value_error(self, tmp_path: Path):
+        with pytest.raises(ValueError, match="Unknown narration tone"):
+            plan_job_audio(
+                _spec([2.0]),
+                "One sentence only.",
+                "job_tone4",
+                tmp_path,
+                provider=RecordingTTS(),
+                tone="whispery",
+            )
+
+
 class TestPlanJobAudio:
     def test_full_production_with_narration_and_music(self, tmp_path: Path):
         provider = FakeTTS()

@@ -21,6 +21,8 @@ from engine.audio.captions import CaptionSource, build_caption_events, build_srt
 from engine.audio.mix import MixInput, mix_audio
 from engine.audio.segments import allocate_segments
 from engine.audio.sfx import build_sound_effect
+from engine.audio.sync import fit_segment_to_scene
+from engine.audio.tones import resolve_narration_delivery
 from engine.audio.tts import (
     NarrationProvider,
     NarrationProviderConfigError,
@@ -52,9 +54,14 @@ def plan_job_audio(
     include_music: bool = True,
     include_captions: bool = True,
     provider: NarrationProvider | None = None,
+    tone: str | None = None,
 ) -> dict:
     """Produce all audio for one job and write the audio manifest."""
     settings = get_settings()
+    tone_name = tone or settings.narration_tone
+    delivery_voice, delivery_speed = resolve_narration_delivery(
+        tone_name, settings.narration_voice, settings.narration_speed
+    )
     audio_dir = Path(job_dir) / "audio"
     narration_dir = audio_dir / "narration"
     audio_dir.mkdir(parents=True, exist_ok=True)
@@ -77,11 +84,14 @@ def plan_job_audio(
     sound_effect_entries: list[dict] = []
     for segment in segments:
         target = narration_dir / f"{segment.scene_id}.mp3"
+        scene_duration = scene_durations[segment.scene_id]
+        lead_in = round(min(0.2, scene_duration * 0.06), 3)
+        start = round(segment.start_seconds + lead_in, 3)
         entry: dict = {
             "scene_id": segment.scene_id,
             "text": segment.text,
-            "start_seconds": round(segment.start_seconds, 3),
-            "scene_duration_seconds": round(scene_durations[segment.scene_id], 3),
+            "start_seconds": start,
+            "scene_duration_seconds": round(scene_duration, 3),
         }
         if provider is None:
             entry.update(status="skipped", reason="no narration provider configured")
@@ -90,37 +100,35 @@ def plan_job_audio(
         reused = _reuse_existing(target)
         if reused is not None:
             entry.update(reused=True, **reused)
-            mix_inputs.append(MixInput(file=target, start_seconds=segment.start_seconds))
-            caption_sources.append(
-                CaptionSource(
-                    scene_id=segment.scene_id,
-                    text=segment.text,
-                    start_seconds=segment.start_seconds,
-                    duration_seconds=reused["duration_seconds"],
-                )
+            sync = fit_segment_to_scene(target, scene_duration, lead_in=lead_in)
+        else:
+            file_path, probed = _speak_with_retries(
+                provider, segment.text, target, delivery_voice, delivery_speed
             )
-            segment_entries.append(entry)
-            continue
-        file_path, probed = _speak_with_retries(provider, segment.text, target)
+            entry.update(
+                status="validated",
+                file=str(file_path),
+                duration_seconds=round(probed["duration_seconds"], 3),
+                audio_codec=probed["audio_codec"],
+                provider=provider.name,
+                model=getattr(provider, "model", None),
+            )
+            sync = fit_segment_to_scene(file_path, scene_duration, lead_in=lead_in)
+        duration = sync["fitted_duration_seconds"]
         entry.update(
-            status="validated",
-            file=str(file_path),
-            duration_seconds=round(probed["duration_seconds"], 3),
-            audio_codec=probed["audio_codec"],
-            provider=provider.name,
-            model=getattr(provider, "model", None),
-            voice=settings.narration_voice,
-            duration_ratio=round(
-                probed["duration_seconds"] / max(scene_durations[segment.scene_id], 0.001), 3
-            ),
+            voice=delivery_voice,
+            speed=delivery_speed,
+            sync=sync,
+            duration_seconds=duration,
+            duration_ratio=round(duration / max(scene_duration, 0.001), 3),
         )
-        mix_inputs.append(MixInput(file=file_path, start_seconds=segment.start_seconds))
+        mix_inputs.append(MixInput(file=target, start_seconds=start))
         caption_sources.append(
             CaptionSource(
                 scene_id=segment.scene_id,
                 text=segment.text,
-                start_seconds=segment.start_seconds,
-                duration_seconds=probed["duration_seconds"],
+                start_seconds=start,
+                duration_seconds=duration,
             )
         )
         segment_entries.append(entry)
@@ -214,10 +222,24 @@ def plan_job_audio(
             "status": "validated",
         }
 
+    fitted_segments = sum(
+        1 for item in segment_entries if isinstance(item.get("sync"), dict) and item["sync"]["fitted"]
+    )
+    tempos = [
+        item["sync"]["tempo"]
+        for item in segment_entries
+        if isinstance(item.get("sync"), dict) and item["sync"]["fitted"]
+    ]
     manifest = {
         "job_id": job_id,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "narration_provider": provider.name if provider else "none",
+        "tone": tone_name,
+        "delivery_voice": delivery_voice,
+        "sync": {
+            "fitted_segments": fitted_segments,
+            "max_tempo": max(tempos, default=1.0),
+        },
         "include_music": include_music,
         "include_captions": include_captions,
         "segments": segment_entries,
@@ -259,13 +281,16 @@ def _reuse_existing(target: Path) -> dict | None:
 
 
 def _speak_with_retries(
-    provider: NarrationProvider, text: str, target: Path
+    provider: NarrationProvider,
+    text: str,
+    target: Path,
+    voice: str,
+    speed: float,
 ) -> tuple[Path, dict]:
     last_error: Exception | None = None
     for attempt in range(1, NARRATION_ATTEMPTS + 1):
         try:
-            result = provider.speak(text, voice=get_settings().narration_voice,
-                                    speed=get_settings().narration_speed)
+            result = provider.speak(text, voice=voice, speed=speed)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(result.data)
             return target, probe_audio(target)
