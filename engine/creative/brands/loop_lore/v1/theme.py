@@ -18,13 +18,13 @@ from engine.creative.tokens import (
 from engine.creative.brand import BrandTokens
 
 PALETTE = Palette(
-    background_base=ColorToken(hex="#0b0b10", role="default scene background, near-black editorial base"),
-    background_charcoal=ColorToken(hex="#16161f", role="secondary background and panel fill"),
-    background_ink=ColorToken(hex="#050508", role="deepest background for vignettes and depth"),
-    surface_purple=ColorToken(hex="#221a38", role="subtle dark purple surfaces, cards, diagram panels"),
-    text_primary=ColorToken(hex="#f4f4f8", role="primary text on dark backgrounds"),
-    text_secondary=ColorToken(hex="#a7a7bd", role="supporting text, labels, captions on dark"),
-    text_on_light=ColorToken(hex="#101014", role="text on the rare light surface"),
+    background_base=ColorToken(hex="#fbf6ef", role="default scene background, warm bright paper"),
+    background_charcoal=ColorToken(hex="#ffffff", role="secondary background, panels and cards, flat white"),
+    background_ink=ColorToken(hex="#1b1b2a", role="deep ink navy: silhouettes, vignettes, fades, contrast shapes"),
+    surface_purple=ColorToken(hex="#efe8fb", role="soft lavender surfaces, cards, diagram panels"),
+    text_primary=ColorToken(hex="#1b1b2a", role="primary ink text on bright backgrounds"),
+    text_secondary=ColorToken(hex="#6b6b85", role="supporting text, labels, captions on bright"),
+    text_on_light=ColorToken(hex="#101014", role="text on the brightest surfaces"),
     accent_primary=ColorToken(hex="#df1377", role="brand magenta: key highlights, progress, focal accents"),
     accent_secondary=ColorToken(hex="#8b5cf6", role="violet: concept nodes, energetic reveals"),
     accent_tertiary=ColorToken(hex="#7c3aed", role="deep purple: supporting shapes and depth layers"),

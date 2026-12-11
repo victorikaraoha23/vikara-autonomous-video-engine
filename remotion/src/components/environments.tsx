@@ -47,6 +47,55 @@ const RoomEnvironment: React.FC<{
           opacity: 0.25,
         }}
       />
+      <svg
+        width={240}
+        height={200}
+        viewBox="0 0 240 200"
+        style={{
+          position: "absolute",
+          right: "10%",
+          top: `${18 + randoms[4] * 4}%`,
+          opacity: 0.9 * entrance,
+        }}
+      >
+        <rect x={8} y={8} width={224} height={184} rx={10} fill={color("background_charcoal")} stroke={color("text_primary")} strokeWidth={6} />
+        <rect x={22} y={22} width={196} height={156} rx={6} fill={color("support_blue")} opacity={0.55} />
+        <circle cx={70} cy={64} r={22} fill={color("semantic_insight")} opacity={0.9} />
+        <path d="M 22 150 L 90 96 L 150 150 Z" fill={color("surface_purple")} />
+        <path d="M 120 150 L 178 108 L 218 150 Z" fill={color("accent_tertiary")} opacity={0.5} />
+        <line x1={120} y1={22} x2={120} y2={178} stroke={color("background_charcoal")} strokeWidth={6} />
+        <line x1={22} y1={100} x2={218} y2={100} stroke={color("background_charcoal")} strokeWidth={6} />
+      </svg>
+      <svg
+        width={150}
+        height={220}
+        viewBox="0 0 150 220"
+        style={{
+          position: "absolute",
+          left: "8%",
+          bottom: `${24 + randoms[3] * 4}%`,
+          opacity: 0.95 * entrance,
+        }}
+      >
+        <circle cx={75} cy={70} r={38} fill={color("accent_secondary")} opacity={0.85} />
+        <circle cx={48} cy={92} r={26} fill={color("accent_tertiary")} opacity={0.75} />
+        <circle cx={102} cy={92} r={26} fill={color("support_cyan")} opacity={0.5} />
+        <path d="M 48 130 L 102 130 L 92 200 L 58 200 Z" fill={color("semantic_tension")} opacity={0.85} />
+      </svg>
+      <svg
+        width={130}
+        height={100}
+        viewBox="0 0 130 100"
+        style={{
+          position: "absolute",
+          left: "38%",
+          top: `${20 + randoms[2] * 5}%`,
+          opacity: 0.85 * entrance,
+        }}
+      >
+        <rect x={6} y={6} width={118} height={88} rx={8} fill={color("background_charcoal")} stroke={color("text_primary")} strokeWidth={5} />
+        <path d="M 24 74 Q 65 24 106 74 Z" fill={color("accent_primary")} opacity={0.8} />
+      </svg>
       <div
         style={{
           position: "absolute",

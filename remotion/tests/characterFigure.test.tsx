@@ -68,6 +68,25 @@ describe("CharacterFigure", () => {
     expect(hesitating).not.toEqual(idle);
   });
 
+  it("draws cartoon face features on the figure archetype", async () => {
+    const html = await renderFigure({ action: "idle" as const, frame: 30 });
+    expect((html.match(/<ellipse/g) || []).length).toBeGreaterThanOrEqual(3);
+    expect(html).toContain("<path");
+  });
+
+  it("omits face features on the shadow archetype", async () => {
+    const html = await renderFigure({ archetype: "shadow" as const, action: "idle" as const, frame: 30 });
+    expect(html).toContain("<ellipse");
+    const figure = await renderFigure({ archetype: "figure" as const, action: "idle" as const, frame: 30 });
+    expect(figure.length).toBeGreaterThan(html.length);
+  });
+
+  it("draws a distinct expression per action", async () => {
+    const idle = await renderFigure({ action: "idle" as const, frame: 40 });
+    const reaching = await renderFigure({ action: "reaching" as const, frame: 40 });
+    expect(reaching).not.toEqual(idle);
+  });
+
   it("is deterministic for the same frame", async () => {
     const first = await renderFigure({ action: "walking" as const, frame: 20 });
     const second = await renderFigure({ action: "walking" as const, frame: 20 });

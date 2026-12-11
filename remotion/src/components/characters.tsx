@@ -1,6 +1,6 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
-import { brand, color, type ColorRole } from "../brand/tokens";
+import { useCurrentFrame, useVideoConfig } from "remotion";
+import { color, type ColorRole } from "../brand/tokens";
 import { entranceProgress, seededFloats } from "../lib/motion";
 
 export type CharacterArchetype = "figure" | "shadow" | "outline";
@@ -14,6 +14,9 @@ export type CharacterAction =
 
 const DEG = Math.PI / 180;
 
+const SKIN_TONES = ["#f2c29b", "#d9a06b", "#8d5a3b", "#f7d3b0"];
+const HAIR_COLORS = ["#2f2a3d", "#6b4226", "#c98a3d", "#141420"];
+
 function limb(
   x: number,
   y: number,
@@ -22,12 +25,6 @@ function limb(
 ): [number, number] {
   const a = angleDeg * DEG;
   return [x + Math.sin(a) * length, y + Math.cos(a) * length];
-}
-
-function strokeStyle(archetype: CharacterArchetype, accent: string): string {
-  if (archetype === "shadow") return "none";
-  if (archetype === "outline") return color("text_secondary");
-  return accent;
 }
 
 export const CharacterFigure: React.FC<{
@@ -48,21 +45,31 @@ export const CharacterFigure: React.FC<{
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
   const accent = color(accentRole);
+  const ink = color("text_primary");
+  const muted = color("text_secondary");
+  const randoms = seededFloats(seed, 4);
+  const phase = randoms[0] * Math.PI * 2;
+  const skin = SKIN_TONES[Math.floor(randoms[1] * SKIN_TONES.length) % SKIN_TONES.length];
+  const hairColor = HAIR_COLORS[Math.floor(randoms[2] * HAIR_COLORS.length) % HAIR_COLORS.length];
+  const hairStyle = Math.floor(randoms[3] * 3) % 3;
+
   const fill =
     archetype === "shadow"
       ? color("background_ink")
       : archetype === "outline"
         ? "transparent"
-        : color("background_charcoal");
-  const stroke = strokeStyle(archetype, accent);
-  const randoms = seededFloats(seed, 2);
-  const phase = randoms[0] * Math.PI * 2;
+        : accent;
+  const skinFill = archetype === "shadow" ? fill : archetype === "outline" ? "transparent" : skin;
+  const hairFill = archetype === "shadow" ? fill : archetype === "outline" ? "transparent" : hairColor;
+  const outlineColor = archetype === "outline" ? muted : archetype === "shadow" ? "none" : ink;
+  const outlineWidth = archetype === "outline" ? 3 : 5;
 
   const entrance = entranceProgress(frame, fps);
   const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
 
   const breathe = Math.sin((frame / fps) * 1.6 + phase) * 2 * (action === "hesitating" ? 0.35 : 1);
   const stride = Math.sin((frame / fps) * 4.4 + phase);
+  const blink = frame % 96 < 4;
 
   let bodyX = 0;
   let bodyY = 0;
@@ -112,7 +119,7 @@ export const CharacterFigure: React.FC<{
   const shin = 62;
 
   const armPoints = (side: number) => {
-    const sx = 30 * side;
+    const sx = 34 * side;
     const sy = shoulderY + 6;
     if (reachAngle !== null && side > 0) {
       const [ex, ey] = limb(sx, sy, upperArm, reachAngle * side);
@@ -126,7 +133,7 @@ export const CharacterFigure: React.FC<{
   };
 
   const legPoints = (side: number) => {
-    const hx = 15 * side;
+    const hx = 17 * side;
     const hy = hipCenterY;
     const a1 = legAngle(side);
     const [kx, ky] = limb(hx, hy, thigh, a1 + (sitting ? 78 * side : 2 * side));
@@ -139,11 +146,120 @@ export const CharacterFigure: React.FC<{
   const leftLeg = legPoints(-1);
   const rightLeg = legPoints(1);
 
-  const torsoPath = `M ${-32 + hunch * 6} ${shoulderY}
-    Q ${-36} ${(shoulderY + hipCenterY) / 2} ${-22} ${hipCenterY}
-    L ${22} ${hipCenterY}
-    Q ${36} ${(shoulderY + hipCenterY) / 2} ${32 - hunch * 6} ${shoulderY}
-    Q 0 ${shoulderY - 12} ${-32 + hunch * 6} ${shoulderY} Z`;
+  const torsoPath = `M ${-40 + hunch * 8} ${shoulderY}
+    Q ${-46} ${(shoulderY + hipCenterY) / 2} ${-30} ${hipCenterY}
+    L ${30} ${hipCenterY}
+    Q ${46} ${(shoulderY + hipCenterY) / 2} ${40 - hunch * 8} ${shoulderY}
+    Q 0 ${shoulderY - 16} ${-40 + hunch * 8} ${shoulderY} Z`;
+
+  const outlinedSegment = (
+    key: string,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    segmentColor: string,
+    width: number,
+  ) => (
+    <g key={key}>
+      {archetype !== "shadow" && archetype !== "outline" ? (
+        <line
+          x1={x1} y1={y1} x2={x2} y2={y2}
+          stroke={ink}
+          strokeWidth={width + 5}
+          strokeLinecap="round"
+        />
+      ) : null}
+      <line
+        x1={x1} y1={y1} x2={x2} y2={y2}
+        stroke={archetype === "outline" ? muted : archetype === "shadow" ? fill : segmentColor}
+        strokeWidth={archetype === "shadow" ? width + 5 : width}
+        strokeLinecap="round"
+      />
+    </g>
+  );
+
+  const face = () => {
+    if (archetype === "shadow") return null;
+    const eyeRy = blink ? 1.6 : 7;
+    const browTilt = action === "hesitating" ? -7 : 2;
+    return (
+      <g>
+        <ellipse cx={-15} cy={headY + 2} rx={5.5} ry={eyeRy} fill={archetype === "outline" ? muted : ink} />
+        <ellipse cx={15} cy={headY + 2} rx={5.5} ry={eyeRy} fill={archetype === "outline" ? muted : ink} />
+        <path
+          d={`M ${-25} ${headY - 16} q 10 ${browTilt} 19 ${-browTilt}`}
+          stroke={archetype === "outline" ? muted : ink}
+          strokeWidth={4}
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path
+          d={`M 25 ${headY - 16} q -10 ${browTilt} -19 ${-browTilt}`}
+          stroke={archetype === "outline" ? muted : ink}
+          strokeWidth={4}
+          strokeLinecap="round"
+          fill="none"
+        />
+        {action === "reaching" ? (
+          <ellipse cx={0} cy={headY + 24} rx={9} ry={11} fill={archetype === "outline" ? "none" : ink} stroke={archetype === "outline" ? muted : "none"} strokeWidth={3} />
+        ) : action === "hesitating" ? (
+          <path
+            d={`M ${-12} ${headY + 26} q 6 5 12 0 q 6 -5 12 0`}
+            stroke={archetype === "outline" ? muted : ink}
+            strokeWidth={3.5}
+            strokeLinecap="round"
+            fill="none"
+          />
+        ) : (
+          <path
+            d={`M ${-14} ${headY + 20} q 14 ${action === "walking" ? 12 : 9} 28 0`}
+            stroke={archetype === "outline" ? muted : ink}
+            strokeWidth={3.5}
+            strokeLinecap="round"
+            fill="none"
+          />
+        )}
+        {archetype === "figure" ? (
+          <g opacity={0.18}>
+            <circle cx={-27} cy={headY + 14} r={7} fill={accent} />
+            <circle cx={27} cy={headY + 14} r={7} fill={accent} />
+          </g>
+        ) : null}
+      </g>
+    );
+  };
+
+  const hair = () => {
+    if (archetype === "shadow") return null;
+    const cap = `M ${-44} ${headY - 8} Q ${-50} ${headY - 56} 0 ${headY - 52} Q ${50} ${headY - 56} ${44} ${headY - 8}`;
+    const fringe =
+      hairStyle === 0
+        ? ` Q 20 ${headY - 26} ${-44} ${headY - 8}`
+        : hairStyle === 1
+          ? ` Q 30 ${headY - 34} 12 ${headY - 18} Q 0 ${headY - 32} ${-14} ${headY - 18} Q ${-28} ${headY - 30} ${-44} ${headY - 8}`
+          : ` Q 24 ${headY - 22} 0 ${headY - 24} Q ${-24} ${headY - 26} ${-44} ${headY - 8}`;
+    return (
+      <path
+        d={`${cap}${fringe} Z`}
+        fill={hairFill}
+        stroke={outlineColor === "none" ? undefined : outlineColor}
+        strokeWidth={outlineWidth - 1}
+      />
+    );
+  };
+
+  const hand = (cx: number, cy: number) =>
+    archetype === "shadow" ? null : (
+      <circle
+        cx={cx}
+        cy={cy}
+        r={9}
+        fill={skinFill}
+        stroke={outlineColor === "none" ? undefined : outlineColor}
+        strokeWidth={4}
+      />
+    );
 
   return (
     <svg
@@ -162,106 +278,37 @@ export const CharacterFigure: React.FC<{
         rx={90}
         ry={12}
         fill={archetype === "shadow" ? accent : color("background_ink")}
-        opacity={archetype === "shadow" ? 0.16 : 0.3}
+        opacity={archetype === "shadow" ? 0.16 : 0.22}
       />
-      <line
-        x1={leftLeg.hx}
-        y1={leftLeg.hy}
-        x2={leftLeg.kx}
-        y2={leftLeg.ky}
-        stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={16}
-        strokeLinecap="round"
-      />
-      <line
-        x1={leftLeg.kx}
-        y1={leftLeg.ky}
-        x2={leftLeg.fx}
-        y2={leftLeg.fy}
-        stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={13}
-        strokeLinecap="round"
-      />
-      <line
-        x1={rightLeg.hx}
-        y1={rightLeg.hy}
-        x2={rightLeg.kx}
-        y2={rightLeg.ky}
-        stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={16}
-        strokeLinecap="round"
-      />
-      <line
-        x1={rightLeg.kx}
-        y1={rightLeg.ky}
-        x2={rightLeg.fx}
-        y2={rightLeg.fy}
-        stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={13}
-        strokeLinecap="round"
-      />
+      {outlinedSegment("ll1", leftLeg.hx, leftLeg.hy, leftLeg.kx, leftLeg.ky, color("background_ink"), 13)}
+      {outlinedSegment("ll2", leftLeg.kx, leftLeg.ky, leftLeg.fx, leftLeg.fy, color("background_ink"), 11)}
+      <ellipse cx={leftLeg.fx} cy={leftLeg.fy + 4} rx={15} ry={7} fill={archetype === "outline" ? "none" : fill === "transparent" ? color("background_ink") : color("background_ink")} stroke={outlineColor === "none" ? undefined : outlineColor} strokeWidth={outlineWidth - 2} />
+      {outlinedSegment("rl1", rightLeg.hx, rightLeg.hy, rightLeg.kx, rightLeg.ky, color("background_ink"), 13)}
+      {outlinedSegment("rl2", rightLeg.kx, rightLeg.ky, rightLeg.fx, rightLeg.fy, color("background_ink"), 11)}
+      <ellipse cx={rightLeg.fx} cy={rightLeg.fy + 4} rx={15} ry={7} fill={archetype === "outline" ? "none" : color("background_ink")} stroke={outlineColor === "none" ? undefined : outlineColor} strokeWidth={outlineWidth - 2} />
       <path
         d={torsoPath}
         fill={fill}
-        stroke={stroke}
-        strokeWidth={archetype === "outline" ? 3 : 1.6}
+        stroke={outlineColor === "none" ? undefined : outlineColor}
+        strokeWidth={outlineWidth}
         transform={`rotate(${(torsoTilt * 180) / Math.PI} 0 ${hipCenterY})`}
       />
-      <line
-        x1={leftArm.sx}
-        y1={leftArm.sy}
-        x2={leftArm.ex}
-        y2={leftArm.ey}
-        stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={12}
-        strokeLinecap="round"
-      />
-      <line
-        x1={leftArm.ex}
-        y1={leftArm.ey}
-        x2={leftArm.hx}
-        y2={leftArm.hy}
-        stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={10}
-        strokeLinecap="round"
-      />
-      <line
-        x1={rightArm.sx}
-        y1={rightArm.sy}
-        x2={rightArm.ex}
-        y2={rightArm.ey}
-        stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={12}
-        strokeLinecap="round"
-      />
-      <line
-        x1={rightArm.ex}
-        y1={rightArm.ey}
-        x2={rightArm.hx}
-        y2={rightArm.hy}
-        stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={10}
-        strokeLinecap="round"
-      />
+      {outlinedSegment("la1", leftArm.sx, leftArm.sy, leftArm.ex, leftArm.ey, fill === "transparent" ? muted : fill, 11)}
+      {outlinedSegment("la2", leftArm.ex, leftArm.ey, leftArm.hx, leftArm.hy, skinFill === "transparent" ? muted : skinFill, 9)}
+      {hand(leftArm.hx, leftArm.hy)}
+      {outlinedSegment("ra1", rightArm.sx, rightArm.sy, rightArm.ex, rightArm.ey, fill === "transparent" ? muted : fill, 11)}
+      {outlinedSegment("ra2", rightArm.ex, rightArm.ey, rightArm.hx, rightArm.hy, skinFill === "transparent" ? muted : skinFill, 9)}
+      {hand(rightArm.hx, rightArm.hy)}
       <circle
         cx={hunch ? 16 : 0}
         cy={headY}
-        r={27}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={archetype === "outline" ? 3 : 1.6}
+        r={44}
+        fill={skinFill}
+        stroke={outlineColor === "none" ? undefined : outlineColor}
+        strokeWidth={outlineWidth}
       />
-      {archetype === "figure" ? (
-        <path
-          d={`M ${-30 + hunch * 8} ${shoulderY + 4} Q 0 ${shoulderY - 14} ${
-            30 - hunch * 8
-          } ${shoulderY + 4}`}
-          fill="none"
-          stroke={accent}
-          strokeWidth={2.4}
-          opacity={0.85}
-        />
-      ) : null}
+      {hair()}
+      {face()}
     </svg>
   );
 };
@@ -299,8 +346,8 @@ export const SceneProp: React.FC<{
           height={290}
           rx={6}
           fill={color("background_ink")}
-          stroke={color("text_secondary")}
-          strokeWidth={3}
+          stroke={color("text_primary")}
+          strokeWidth={4}
         />
         <g style={{ transform: `perspective(600px) rotateY(${open * -38}deg)`, transformOrigin: "20px 165px" }}>
           <rect
@@ -309,9 +356,9 @@ export const SceneProp: React.FC<{
             width={142}
             height={282}
             rx={4}
-            fill={color("background_charcoal")}
-            stroke={color("text_secondary")}
-            strokeWidth={2}
+            fill={color("surface_purple")}
+            stroke={color("text_primary")}
+            strokeWidth={3}
           />
         </g>
         <rect x={12} y={20} width={6} height={290} fill={accent} opacity={0.15 + open * 0.75} />
@@ -337,9 +384,9 @@ export const SceneProp: React.FC<{
           cx={105}
           cy={105}
           r={92}
-          fill={color("background_ink")}
-          stroke={color("text_secondary")}
-          strokeWidth={4}
+          fill={color("background_charcoal")}
+          stroke={color("text_primary")}
+          strokeWidth={5}
         />
         {Array.from({ length: 12 }).map((_, index) => {
           const angle = (index / 12) * Math.PI * 2;
@@ -395,9 +442,9 @@ export const SceneProp: React.FC<{
         cy={160}
         rx={62}
         ry={128}
-        fill={color("background_ink")}
-        stroke={color("text_secondary")}
-        strokeWidth={4}
+        fill={color("background_charcoal")}
+        stroke={color("text_primary")}
+        strokeWidth={5}
       />
       <ellipse
         cx={90}
@@ -406,17 +453,17 @@ export const SceneProp: React.FC<{
         ry={116}
         fill="none"
         stroke={accent}
-        strokeWidth={1.6}
-        opacity={0.35 + shimmer}
+        strokeWidth={2}
+        opacity={0.45 + shimmer}
       />
       <line
         x1={62}
         y1={86}
         x2={116}
         y2={230}
-        stroke={color("text_primary")}
+        stroke={color("text_secondary")}
         strokeWidth={5}
-        opacity={0.16 + shimmer}
+        opacity={0.35 + shimmer}
       />
     </svg>
   );
