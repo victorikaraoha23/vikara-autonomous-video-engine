@@ -30,12 +30,14 @@ FRAMES_PER_SCENE = 3
 DEFAULT_MAX_FRAMES = 24
 
 CATEGORY_WEIGHTS: dict[str, float] = {
-    "brand_consistency": 0.15,
-    "composition": 0.15,
+    "brand_consistency": 0.10,
+    "composition": 0.10,
     "typography_readability": 0.10,
     "motion_quality": 0.10,
     "storytelling_relevance": 0.15,
     "scene_variety": 0.10,
+    "character_consistency": 0.05,
+    "environment_continuity": 0.05,
     "audio_delivery_integrity": 0.10,
     "caption_quality": 0.05,
     "technical_integrity": 0.10,
@@ -184,6 +186,14 @@ def _review_prompt(scenes: list[dict], frame_names: list[str], audio_context: di
         "Judge whether the production is coherent, each scene communicates its "
         "intent, narration matches the visuals, and the sequence maintains interest. "
         "Do not infer motion quality from a single still; use adjacent samples.\n"
+        "character_consistency: the same character archetype must read as the same "
+        "person across scenes (silhouette, proportions, color treatment); flag any "
+        "scene where a recurring character changes identity or a declared archetype "
+        "contradicts what the frames show. environment_continuity: recurring "
+        "environments must keep their identity across scenes; meaningful scripted "
+        "variation is fine, unexplained restyling is not. If the video contains no "
+        "characters or no recurring environments, judge those categories from what "
+        "the frames actually show and do not penalize their absence.\n"
         "Scene plan and narration:\n"
         f"{json.dumps(scenes, indent=2)}\n\n"
         "Audio delivery evidence (not an audio playback review):\n"
@@ -215,16 +225,26 @@ def run_creative_review(
     narration_by_scene = {
         s.get("scene_id"): s.get("text", "") for s in narration_segments if s.get("text")
     }
-    scenes = [
-        {
-            "scene_id": scene.scene_id,
-            "type": scene.type,
-            "duration_seconds": scene.duration_seconds,
-            "intent": scene_intent(scene),
-            "narration": narration_by_scene.get(scene.scene_id, ""),
-        }
-        for scene in spec.scenes
-    ]
+    scenes = []
+    for scene in spec.scenes:
+        shot = getattr(scene, "shot", None)
+        character = getattr(scene, "character", None)
+        environment = getattr(scene, "environment", None)
+        scenes.append(
+            {
+                "scene_id": scene.scene_id,
+                "type": scene.type,
+                "duration_seconds": scene.duration_seconds,
+                "intent": scene_intent(scene),
+                "narration": narration_by_scene.get(scene.scene_id, ""),
+                "shot_intent": getattr(shot, "intent", None),
+                "camera_movement": getattr(shot, "camera_movement", None),
+                "character_archetype": getattr(character, "archetype", None),
+                "character_action": getattr(character, "action", None),
+                "environment_kind": getattr(environment, "kind", None),
+                "environment_motion": getattr(environment, "motion", None),
+            }
+        )
     image_payloads: list[tuple[str, bytes]] = []
     frame_names: list[str] = []
     if frames and isinstance(provider, VisionProvider):

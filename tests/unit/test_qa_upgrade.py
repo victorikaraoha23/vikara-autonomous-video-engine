@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from engine.qa.contact_sheet import build_contact_sheet
 from engine.qa.creative import (
+    CATEGORY_WEIGHTS,
     CreativeReview,
     compute_scorecard,
     run_creative_review,
@@ -28,6 +29,8 @@ def review(**overrides) -> CreativeReview:
             "motion_quality": 87,
             "storytelling_relevance": 91,
             "scene_variety": 86,
+            "character_consistency": 90,
+            "environment_continuity": 88,
             "audio_delivery_integrity": 90,
             "caption_quality": 89,
             "technical_integrity": 93,
@@ -204,3 +207,90 @@ class TestContactSheet:
         frames, _ = self._frames(tmp_path, 3)
         build_contact_sheet(frames, tmp_path / "sheet3.jpg", columns=4)
         assert not (tmp_path / "_filler.jpg").exists()
+
+
+class TestContinuityCategories:
+    def test_weights_include_continuity_categories(self):
+        assert "character_consistency" in CATEGORY_WEIGHTS
+        assert "environment_continuity" in CATEGORY_WEIGHTS
+        assert abs(sum(CATEGORY_WEIGHTS.values()) - 1.0) < 1e-9
+
+    def test_missing_continuity_categories_fail_closed(self):
+        payload = json.loads(review().model_dump_json())
+        del payload["categories"]["character_consistency"]
+        del payload["categories"]["environment_continuity"]
+        card = compute_scorecard(CreativeReview.model_validate(payload))
+        assert not card.accepted
+        assert any("character_consistency" in reason for reason in card.reasons)
+        assert any("environment_continuity" in reason for reason in card.reasons)
+
+    def test_weak_character_consistency_blocks(self):
+        cats = review().categories
+        cats["character_consistency"] = 55
+        card = compute_scorecard(review(categories=cats))
+        assert not card.accepted
+        assert any("character_consistency" in reason for reason in card.reasons)
+
+    def test_scenes_payload_carries_visual_context(self):
+        from engine.animation.scene_spec import VideoSpec
+
+        spec = VideoSpec.model_validate(
+            {
+                "title": "t",
+                "width": 320,
+                "height": 568,
+                "fps": 30,
+                "scenes": [
+                    {
+                        "type": "character_scene",
+                        "scene_id": "scene_001",
+                        "duration_seconds": 2.0,
+                        "label": "You keep replaying it",
+                        "character": {
+                            "archetype": "figure",
+                            "pose": "standing",
+                            "action": "hesitating",
+                            "accent_role": "accent_primary",
+                        },
+                        "environment": {"kind": "room", "motion": "static", "intensity": 0.5},
+                        "shot": {
+                            "shot_type": "medium",
+                            "camera_movement": "push_in",
+                            "intent": "Hesitation in a dark room",
+                        },
+                    },
+                    {
+                        "type": "character_scene",
+                        "scene_id": "scene_002",
+                        "duration_seconds": 2.0,
+                        "character": {
+                            "archetype": "shadow",
+                            "pose": "hunched",
+                            "action": "walking",
+                            "accent_role": "semantic_tension",
+                        },
+                    },
+                ],
+            }
+        )
+        provider = FakeProvider(
+            [json.dumps({"passed": True, "summary": "ok", "findings": []})]
+        )
+        run_creative_review(provider, spec, [])
+        prompt = provider.calls[0][1]
+        assert '"character_archetype": "figure"' in prompt
+        assert '"character_archetype": "shadow"' in prompt
+        assert '"environment_kind": "room"' in prompt
+        assert '"camera_movement": "push_in"' in prompt
+        assert '"shot_intent": "Hesitation in a dark room"' in prompt
+
+    def test_prompt_explains_continuity_expectations(self):
+        provider = FakeProvider(
+            [json.dumps({"passed": True, "summary": "ok", "findings": []})]
+        )
+        run_creative_review(provider, valid_plan_spec(), [])
+        prompt = provider.calls[0][1]
+        assert "character_consistency" in prompt
+        assert "environment_continuity" in prompt
+        assert "archetype must read as the same person" in prompt
+        assert "do not penalize their absence" in prompt
