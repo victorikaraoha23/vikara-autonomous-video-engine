@@ -6,9 +6,9 @@ import time
 from pathlib import Path
 
 from engine.animation.scene_spec import BlenderScene, Scene, VideoSpec
-from engine.animation.timeline import build_timeline, timeline_to_dict
+from engine.animation.timeline import TimelineEntry, build_timeline, timeline_to_dict
 from engine.observability.metrics import METRICS
-from engine.rendering.blender_renderer import render_blender_scene
+from engine.rendering.blender_renderer import blender_available, render_blender_scene
 from engine.rendering.checkpoints import (
     JobCancelled,
     PipelineCheckpoint,
@@ -29,6 +29,60 @@ from engine.rendering.remotion_renderer import remotion_version, render_remotion
 logger = logging.getLogger(__name__)
 
 
+def ensure_blender_renderable(spec: VideoSpec) -> None:
+    """Fail before any rendering work when 3D scenes cannot render.
+
+    Blender scenes without a declared 2D fallback become unrecoverable the
+    moment the binary is missing; detect that before spending resources on
+    other scenes instead of failing mid-pipeline.
+    """
+    unprotected = [
+        scene.scene_id
+        for scene in spec.scenes
+        if isinstance(scene, BlenderScene) and scene.fallback_scene is None
+    ]
+    if unprotected and not blender_available():
+        raise RuntimeError(
+            "Blender is unavailable and no 2D fallback is declared for "
+            f"scenes: {', '.join(unprotected)}"
+        )
+
+
+def render_scene_clip(
+    scene: Scene,
+    entry: TimelineEntry,
+    meta: dict,
+    raw_clip: Path,
+    render_profile: str = "standard",
+) -> dict:
+    """Render one scene clip, honouring a declared 2D fallback for Blender scenes."""
+    if isinstance(scene, BlenderScene):
+        try:
+            render_blender_scene(scene, entry, meta, raw_clip)
+            return {"renderer": "blender", "clip": str(raw_clip)}
+        except Exception as blender_error:
+            if scene.fallback_scene is None:
+                raise
+            logger.warning(
+                "Blender render failed; using the declared 2D fallback",
+                extra={"extra": {"scene_id": scene.scene_id, "error": str(blender_error)[:500]}},
+            )
+            fallback = scene.fallback_scene.model_copy(
+                update={"scene_id": scene.scene_id, "duration_seconds": scene.duration_seconds}
+            )
+            render_remotion_scene(fallback, entry, meta, raw_clip, profile=render_profile)
+            return {
+                "renderer": f"remotion-{remotion_version()}-blender-fallback",
+                "clip": str(raw_clip),
+                "fallback_from": "blender_3d",
+                "fallback_reason": str(blender_error)[:500],
+            }
+    if isinstance(scene, Scene):
+        render_remotion_scene(scene, entry, meta, raw_clip, profile=render_profile)
+        return {"renderer": f"remotion-{remotion_version()}", "clip": str(raw_clip)}
+    raise ValueError(f"Unsupported scene type: {type(scene).__name__}")
+
+
 def render_video_spec(
     spec: VideoSpec,
     output_dir: Path,
@@ -45,6 +99,7 @@ def render_video_spec(
     """
     timeline = build_timeline(spec)
     meta = {"width": spec.width, "height": spec.height, "fps": spec.fps}
+    ensure_blender_renderable(spec)
     scenes_dir = output_dir / "scenes"
     normalised_dir = output_dir / "clips"
     scenes_dir.mkdir(parents=True, exist_ok=True)
@@ -71,24 +126,20 @@ def render_video_spec(
                 continue
         try:
             started = time.perf_counter()
-            if isinstance(scene, BlenderScene):
-                render_blender_scene(scene, entry, meta, raw_clip)
-                renderer = "blender"
-            elif isinstance(scene, Scene):
-                render_remotion_scene(scene, entry, meta, raw_clip, profile=render_profile)
-                renderer = f"remotion-{remotion_version()}"
-            else:
-                raise ValueError(f"Unsupported scene type: {type(scene).__name__}")
-            METRICS.observe_render(renderer, time.perf_counter() - started)
+            rendered = render_scene_clip(scene, entry, meta, raw_clip, render_profile)
+            METRICS.observe_render(rendered["renderer"], time.perf_counter() - started)
         except Exception as exc:
             if checkpoint is not None:
                 checkpoint.record_scene_failure(scene.scene_id, str(exc))
             raise
-        scene_outputs[scene.scene_id] = {"renderer": renderer, "clip": str(raw_clip)}
+        scene_outputs[scene.scene_id] = rendered
         if checkpoint is not None:
-            checkpoint.record_scene(scene.scene_id, input_hash, renderer, str(raw_clip))
+            checkpoint.record_scene(
+                scene.scene_id, input_hash, rendered["renderer"], str(raw_clip)
+            )
         logger.info(
-            "Scene rendered", extra={"extra": {"scene_id": scene.scene_id, "renderer": renderer}}
+            "Scene rendered",
+            extra={"extra": {"scene_id": scene.scene_id, "renderer": rendered["renderer"]}},
         )
 
     if checkpoint is not None and checkpoint.should_cancel():

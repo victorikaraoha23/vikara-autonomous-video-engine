@@ -91,6 +91,20 @@ class BlenderRenderSettings(BaseModel):
     samples: int = Field(default=32, ge=1, le=4096)
 
 
+FALLBACK_SCENE_TYPES = Union[
+    CinematicHookScene,
+    KineticTypeScene,
+    ConceptDiagramScene,
+    ProcessFlowScene,
+    ComparisonScene,
+    QuoteInsightScene,
+    AtmosphericMetaphorScene,
+    InfographicScene,
+    CharacterScene,
+    EnvironmentScene,
+]
+
+
 class BlenderScene(SceneStoryMetadata):
     """3D scene built from trusted templates and the active brand palette."""
 
@@ -105,6 +119,20 @@ class BlenderScene(SceneStoryMetadata):
     camera: CameraMotion = CameraMotion()
     lighting: LightingPreset = LightingPreset()
     render: BlenderRenderSettings = BlenderRenderSettings()
+    fallback_scene: FALLBACK_SCENE_TYPES | None = None
+
+    @model_validator(mode="after")
+    def check_fallback_scene(self) -> "BlenderScene":
+        if self.fallback_scene is not None:
+            fallback_type = self.fallback_scene.type
+            if self.fallback_family is None:
+                self.fallback_family = fallback_type
+            elif self.fallback_family != fallback_type:
+                raise ValueError(
+                    "fallback_family must match fallback_scene.type: "
+                    f"{self.fallback_family} != {fallback_type}"
+                )
+        return self
 
 
 Scene = Union[

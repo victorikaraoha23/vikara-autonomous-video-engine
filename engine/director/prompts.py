@@ -124,7 +124,8 @@ Return ONLY one JSON object, no prose and no markdown fences, with exactly this 
           "start_distance": <float, >0 and <=100>,
           "end_distance": <float, >0 and <=100>
         },
-        "fallback_family": "cinematic_hook" | "concept_diagram" | "process_flow" | "comparison" | "quote_insight" | "atmospheric_metaphor" | "infographic" (2D family used if this 3D scene cannot render),
+        "fallback_family": "cinematic_hook" | "concept_diagram" | "process_flow" | "comparison" | "quote_insight" | "atmospheric_metaphor" | "infographic" | "character_scene" | "environment_scene" (2D family used if this 3D scene cannot render),
+        "fallback_scene": <optional complete 2D family scene object; its "type" must equal "fallback_family"; rendered verbatim (with this scene's id and duration) only when the 3D render fails>,
         "lighting": {
           "preset": "studio_soft" | "cinematic_dark" | "bright_ambient",
           "key_light_energy": <float, >0 and <=100000>

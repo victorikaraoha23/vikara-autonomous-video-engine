@@ -45,7 +45,10 @@ of the frame, so renders are reproducible in any frame order.
 Legacy types still validate for stored specs and render unchanged:
 
 - `remotion_typography` — animated title card (`SceneClip` composition)
-- `blender_3d` — trusted Blender template with typed objects/camera/lighting
+- `blender_3d` — trusted Blender template with typed objects/camera/lighting;
+  may declare a 2D alternative via `fallback_scene` / `fallback_family`, which
+  the pipeline renders when the 3D render fails (and requires before starting
+  when Blender is unavailable)
 
 ## Validation rules (highlights)
 

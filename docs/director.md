@@ -49,6 +49,17 @@ Every scene carries optional-but-director-required storytelling metadata
   still valid (audio is then allocated by scene-duration weighting).
 - `fallback_family` (blender_3d scenes only) — the 2D family to use if the
   3D scene cannot render.
+- `fallback_scene` (blender_3d scenes only) — an optional complete 2D family
+  scene used verbatim when the 3D render fails; its `type` must equal
+  `fallback_family`. The pipeline rewrites the fallback's scene id and
+  duration to match the parent scene, so the timeline is unchanged.
+
+The rendering pipeline consumes both: before any scene renders, it fails
+clearly if Blender is unavailable and a blender_3d scene has no declared
+fallback; during rendering, a Blender failure with a declared fallback renders
+the 2D alternative and records the substitution (renderer string,
+`fallback_from`, and failure reason) in the job manifest instead of silently
+degrading. A Blender failure without a declared fallback still fails the job.
 
 ## Structural storyboard gate
 
