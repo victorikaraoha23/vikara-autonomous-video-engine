@@ -13,6 +13,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from engine.animation.shot_execution import (
+    resolve_shot_execution,
+    shot_execution_errors,
+)
 from engine.director.understanding import LEGACY_BEAT_ROLES
 
 if TYPE_CHECKING:
@@ -54,21 +58,44 @@ def _beat_coverage_issues(plan: ProductionPlan) -> list[str]:
     return issues
 
 
+def is_legacy_plan(plan: ProductionPlan) -> bool:
+    """Legacy plans predate the director upgrade: no beats, or legacy roles.
+
+    Legacy plans keep validating under the older, looser rules; every plan
+    produced by the current director is held to the full contract.
+    """
+    if not plan.beats:
+        return True
+    return any(beat.role in LEGACY_BEAT_ROLES for beat in plan.beats)
+
+
 def storyboard_errors(plan: ProductionPlan) -> list[str]:
     """Structural storyboard violations; empty means the plan may proceed.
 
     Plans that still use the legacy beat vocabulary (development /
     key_insight) keep validating: their incomplete beat coverage is
-    downgraded to a warning instead of an error.
+    downgraded to a warning instead of an error. Legacy compatibility never
+    bypasses validation for new production plans: those require complete
+    beat coverage, a shot plan for every scene, and shot requests the
+    renderer can actually execute.
     """
     errors: list[str] = []
+    legacy = is_legacy_plan(plan)
 
     if plan.beats:
-        legacy = any(beat.role in LEGACY_BEAT_ROLES for beat in plan.beats)
         for issue in _beat_coverage_issues(plan):
             if legacy and issue.startswith("scenes not carried"):
                 continue
             errors.append(issue)
+
+    if not legacy:
+        unshot = [scene.scene_id for scene in plan.spec.scenes if scene.shot is None]
+        if unshot:
+            errors.append(
+                "every scene in a production plan needs a shot plan: "
+                f"{unshot[:5]}"
+            )
+        errors.extend(shot_execution_errors(plan))
 
     streak = 0
     previous: str | None = None
@@ -117,11 +144,12 @@ def storyboard_warnings(
             if issue.startswith("scenes not carried")
         )
 
-    unshot = [scene.scene_id for scene in scenes if scene.shot is None]
-    if unshot:
-        warnings.append(
-            f"{len(unshot)} scene(s) have no shot plan: {unshot[:5]}"
-        )
+    if is_legacy_plan(plan):
+        unshot = [scene.scene_id for scene in scenes if scene.shot is None]
+        if unshot:
+            warnings.append(
+                f"{len(unshot)} scene(s) have no shot plan: {unshot[:5]}"
+            )
 
     unfallback = [
         scene.scene_id for scene in scenes
@@ -177,6 +205,11 @@ def build_storyboard_document(
                 "fallback_family": getattr(scene, "fallback_family", None),
                 "beats": beats_by_scene.get(scene.scene_id, []),
                 "shot": scene.shot.model_dump() if scene.shot else None,
+                "shot_execution": (
+                    resolve_shot_execution(scene.shot).model_dump()
+                    if scene.shot
+                    else None
+                ),
             }
         )
     return {

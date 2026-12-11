@@ -50,11 +50,21 @@ def valid_plan(**overrides) -> dict:
                     "title": "Time bends.",
                     "background": "dark",
                     "animation": "fade_up",
+                    "shot": {
+                        "intent": "Open on the fragile idea of time itself.",
+                        "shot_type": "medium",
+                        "camera_movement": "static",
+                    },
                 },
                 {
                     "type": "blender_3d",
                     "scene_id": "scene_002",
                     "duration_seconds": 3.0,
+                    "shot": {
+                        "intent": "A clock drifts helplessly toward the horizon.",
+                        "shot_type": "wide",
+                        "camera_movement": "drift",
+                    },
                     "template": "abstract_object_animation",
                     "visual_goal": "A clock drifting toward a black hole.",
                     "objects": [

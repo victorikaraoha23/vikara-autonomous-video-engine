@@ -245,7 +245,7 @@
         "transition_in": "scale_blend",
         "transition_out": "light_sweep",
         "template": "thought_loop",
-        "visual_goal": "A luminous torus knot loops through itself in cinematic dark space, rehearsing the same rotation without progress while the camera dollies in and the loop visibly tightens",
+        "visual_goal": "A luminous torus knot loops through itself in cinematic dark space, turns in place, rehearsing the same rotation without progress while the camera dollies in and the loop visibly tightens",
         "background_role": "background_ink",
         "objects": [
           {
@@ -288,7 +288,7 @@
           "camera_movement": "push_in",
           "framing": "the loop object centred, slowly tightening as the camera approaches",
           "subject": "the thought loop itself",
-          "subject_action": "rehearsing the same rotation without progress",
+          "subject_action": "turns in place, rehearsing the same rotation without progress",
           "environment": "cinematic dark void",
           "lighting_direction": "back_light",
           "color_treatment": "signature_accent",
@@ -379,7 +379,7 @@
           "subject": "the overthinker noticing the loop",
           "subject_action": "turning to face the mirror",
           "environment": "the same dark room, now seen for what it is",
-          "background_action": "the looping room walls slow down",
+          "background_action": "dust drifts through the slowing room light",
           "lighting_direction": "front",
           "color_treatment": "warm_accent",
           "intent": "Reflection: the character turns and sees the loop from inside it; warmth returns as noticing begins"
