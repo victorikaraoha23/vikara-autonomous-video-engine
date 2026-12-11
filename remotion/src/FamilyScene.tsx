@@ -11,6 +11,7 @@ import { CameraMove, DepthBackdrop, DirectedCamera } from "./components/camera";
 import { CharacterFigure, SceneProp, type CharacterAction, type CharacterArchetype, type CharacterPose } from "./components/characters";
 import { EnvironmentView, type EnvironmentKind, type EnvironmentMotion } from "./components/environments";
 import { SceneTransition, type TransitionName } from "./components/transitions";
+import { GsapReveal } from "./components/choreography";
 import { CinematicTitle, KineticText, PullQuote } from "./components/typography";
 import { entranceProgress, exitProgress } from "./lib/motion";
 
@@ -182,7 +183,10 @@ function FamilyBody({ scene }: { scene: FamilySceneProps["scene"] }) {
               seed={`${scene.scene_id}-environment`}
             />
           ) : null}
-          <ScenePropAnchor visible={prop !== "none"} sceneId={String(scene.scene_id)} prop={prop as "door" | "clock" | "mirror"} />
+          <GsapReveal delayFrames={6} rise={30}>
+            <ScenePropAnchor visible={prop !== "none"} sceneId={String(scene.scene_id)} prop={prop as "door" | "clock" | "mirror"} />
+          </GsapReveal>
+          <GsapReveal delayFrames={3} rise={36}>
           <AbsoluteFill
             style={{
               alignItems: "center",
@@ -198,10 +202,13 @@ function FamilyBody({ scene }: { scene: FamilySceneProps["scene"] }) {
               accentRole={(character.accent_role ?? "accent_primary") as never}
             />
           </AbsoluteFill>
+          </GsapReveal>
           {scene.label ? (
-            <div style={{ ...labelStyle, position: "absolute", top: brand.composition.safe_area.top + 24, left: 80, right: 80 }}>
-              {String(scene.label)}
-            </div>
+            <GsapReveal delayFrames={0} rise={20} style={{ alignItems: "flex-start" }}>
+              <div style={{ ...labelStyle, position: "absolute", top: brand.composition.safe_area.top + 24, left: 80, right: 80 }}>
+                {String(scene.label)}
+              </div>
+            </GsapReveal>
           ) : null}
         </AbsoluteFill>
       );
