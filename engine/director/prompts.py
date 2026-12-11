@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 FAMILY_CONTRACT = """\
 2D scene families (choose by narrative function, never for decoration):
+- character_scene: {"type": "character_scene", "label": "optional <=120 chars", "character": {"archetype": "figure" | "shadow" | "outline", "pose": "standing" | "sitting" | "hunched", "action": "idle" | "walking" | "hesitating" | "reaching" | "turning", "accent_role": "accent_primary" | "accent_secondary" | "support_cyan" | "semantic_tension" | "semantic_insight"}, "environment": optional {"kind": "room" | "corridor" | "maze" | "abstract" | "memory", "motion": "static" | "receding" | "expanding" | "looping", "intensity": <0.0-1.0>}, "prop": "none" | "door" | "clock" | "mirror"} (a person living the story moment: hesitation, avoidance, temptation, relief. The SAME archetype is the SAME person: keep it consistent across scenes. "shadow" = the anxious self, "outline" = memory or absence. The environment carries the mood; motion must mean something: receding = moving through, expanding = growing pressure, looping = trapped in a cycle.)
+- environment_scene: {"type": "environment_scene", "label": "optional <=120 chars", "environment": {"kind": "room" | "corridor" | "maze" | "abstract" | "memory", "motion": "static" | "receding" | "expanding" | "looping", "intensity": <0.0-1.0>}} (the space itself tells the story: a corridor that loops, a maze of options, a room expanding with anxiety. Use when no character is needed and the space says it all.)
 - cinematic_hook: {"type": "cinematic_hook", "headline": "<=120 chars, striking statement", "kicker": "optional <=120", "motif": "orbit" | "particles" | "light_rays"}
 - kinetic_type: {"type": "kinetic_type", "phrase": "<=160 chars", "emphasis": ["words that appear in phrase"], "motif": "gradient" | "waves" | "orbit"}
 - concept_diagram: {"type": "concept_diagram", "title": "optional", "layout": "horizontal_flow" | "radial" | "layered", "nodes": [{"id": "lowercase_id", "label": "<=60", "role": "primary" | "secondary" | "insight" | "tension"}], "edges": [{"from_node": "id", "to_node": "id", "style": "solid" | "dashed" | "tension"}]} (2-8 nodes; every node reachable; no self or duplicate edges)
@@ -41,8 +43,10 @@ Do not place the same 2D family three or more times in a row, and do not use the
 Visual balance rules:
 - Use kinetic_type at most once per storyboard; it is a punctuation beat, not a
   default. Text-only scenes are forbidden otherwise.
-- Prefer visual storytelling families: concept_diagram, process_flow, comparison,
-  and atmospheric_metaphor should carry most of the video.
+- Prefer visual storytelling families: character_scene, environment_scene,
+  concept_diagram, process_flow, comparison, and atmospheric_metaphor should
+  carry most of the video. Character and environment scenes make the story
+  feel lived-in; diagrams explain; typography only punctuates.
 - Back-to-back scenes must use different families AND different motifs.
 - Every scene must visualise its idea with a distinct animated anchor (diagram,
   flow, panels, or atmospheric motif); never a plain text card."""
@@ -153,7 +157,9 @@ Hard constraints:
   phrases -> kinetic_type; relationships -> concept_diagram; sequences and
   cycles -> process_flow; contrasts -> comparison; discoveries -> quote_insight;
   abstract feelings -> atmospheric_metaphor (use the network motif for thinking,
-  memory, and attention); data -> infographic; floating
+  memory, and attention); a person's experience -> character_scene (keep the
+  same archetype for the same character across the video); a meaningful space
+  -> environment_scene; data -> infographic; floating
   cinematic objects -> blender_3d (always give it a fallback_family). Within Blender, use thought_loop for repetitive thinking, neural_network for memory or attention connections, maze for uncertainty or mental dead ends, and time_perception for subjective time. Never map script sentences onto plain title
   cards; every scene must visualise its idea.
 - content_understanding, narrative, and beats are required and must reflect the

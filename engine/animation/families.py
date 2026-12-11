@@ -245,6 +245,47 @@ class MetricSpec(BaseModel):
     detail: str | None = Field(default=None, max_length=90)
 
 
+class CharacterSpec(BaseModel):
+    """A reusable character instance; the same archetype is the same person."""
+
+    archetype: Literal["figure", "shadow", "outline"] = "figure"
+    pose: Literal["standing", "sitting", "hunched"] = "standing"
+    action: Literal["idle", "walking", "hesitating", "reaching", "turning"] = "idle"
+    accent_role: Literal[
+        "accent_primary",
+        "accent_secondary",
+        "support_cyan",
+        "semantic_tension",
+        "semantic_insight",
+    ] = "accent_primary"
+
+
+class EnvironmentSpec(BaseModel):
+    """A reusable psychological environment with a meaningful motion mode."""
+
+    kind: Literal["room", "corridor", "maze", "abstract", "memory"] = "abstract"
+    motion: Literal["static", "receding", "expanding", "looping"] = "static"
+    intensity: float = Field(default=0.5, ge=0, le=1)
+
+
+class CharacterScene(SceneFamilyBase):
+    """A character living through the story moment inside an environment."""
+
+    type: Literal["character_scene"] = "character_scene"
+    label: str | None = Field(default=None, max_length=120)
+    character: CharacterSpec = CharacterSpec()
+    environment: EnvironmentSpec | None = None
+    prop: Literal["none", "door", "clock", "mirror"] = "none"
+
+
+class EnvironmentScene(SceneFamilyBase):
+    """The space itself carries the meaning: corridors, mazes, expanding rooms."""
+
+    type: Literal["environment_scene"] = "environment_scene"
+    label: str | None = Field(default=None, max_length=120)
+    environment: EnvironmentSpec = EnvironmentSpec()
+
+
 class InfographicScene(SceneFamilyBase):
     """Data, structured facts, and concise visual explanations."""
 
@@ -271,6 +312,8 @@ FAMILY_TYPES: dict[str, type[BaseModel]] = {
         QuoteInsightScene,
         AtmosphericMetaphorScene,
         InfographicScene,
+        CharacterScene,
+        EnvironmentScene,
     )
 }
 

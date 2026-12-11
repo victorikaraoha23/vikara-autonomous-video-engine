@@ -12,6 +12,8 @@ from engine.animation.families import (
     InfographicScene,
     KineticTypeScene,
     ProcessFlowScene,
+    CharacterScene,
+    EnvironmentScene,
     QuoteInsightScene,
     SceneStoryMetadata,
 )
@@ -116,6 +118,8 @@ Scene = Union[
     QuoteInsightScene,
     AtmosphericMetaphorScene,
     InfographicScene,
+    CharacterScene,
+    EnvironmentScene,
 ]
 
 

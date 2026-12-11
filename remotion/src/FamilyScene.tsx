@@ -7,7 +7,9 @@ import { BrandMark, CaptionBlock, FadeThrough, SafeAreaFrame, SceneProgress } fr
 import { CircularProcess, ConceptDiagram, FeedbackLoop } from "./components/diagrams";
 import { ComparisonPanel, InsightPanel, MetricCard, ScaleComparison, StepSequence } from "./components/infographics";
 import { AbstractOrbit, FloatingParticles, GeometricShapes, LayeredWaves, LightRays, NeuralNetwork } from "./components/atmosphere";
-import { CameraMove, DepthBackdrop } from "./components/camera";
+import { CameraMove, DepthBackdrop, DirectedCamera } from "./components/camera";
+import { CharacterFigure, SceneProp, type CharacterAction, type CharacterArchetype, type CharacterPose } from "./components/characters";
+import { EnvironmentView, type EnvironmentKind, type EnvironmentMotion } from "./components/environments";
 import { SceneTransition, type TransitionName } from "./components/transitions";
 import { CinematicTitle, KineticText, PullQuote } from "./components/typography";
 import { entranceProgress, exitProgress } from "./lib/motion";
@@ -24,6 +26,19 @@ export type FamilySceneProps = {
   width: number;
   height: number;
 };
+
+function ScenePropAnchor({
+  visible,
+  sceneId,
+  prop,
+}: {
+  visible: boolean;
+  sceneId: string;
+  prop: "door" | "clock" | "mirror";
+}) {
+  if (!visible) return null;
+  return <SceneProp kind={prop} seed={`${sceneId}-prop`} />;
+}
 
 function Motif({ motif }: { motif: string }) {
   if (motif === "waves") return <LayeredWaves />;
@@ -153,6 +168,70 @@ function FamilyBody({ scene }: { scene: FamilySceneProps["scene"] }) {
           </div>
         </AbsoluteFill>
       );
+    case "character_scene": {
+      const character = (scene.character ?? {}) as Record<string, string>;
+      const environment = scene.environment as Record<string, unknown> | null;
+      const prop = String(scene.prop ?? "none");
+      return (
+        <AbsoluteFill>
+          {environment ? (
+            <EnvironmentView
+              kind={String(environment.kind) as EnvironmentKind}
+              motion={String(environment.motion ?? "static") as EnvironmentMotion}
+              intensity={typeof environment.intensity === "number" ? environment.intensity : 0.5}
+              seed={`${scene.scene_id}-environment`}
+            />
+          ) : null}
+          <ScenePropAnchor visible={prop !== "none"} sceneId={String(scene.scene_id)} prop={prop as "door" | "clock" | "mirror"} />
+          <AbsoluteFill
+            style={{
+              alignItems: "center",
+              justifyContent: "flex-end",
+              paddingBottom: 150,
+            }}
+          >
+            <CharacterFigure
+              seed={String(scene.scene_id)}
+              archetype={String(character.archetype ?? "figure") as CharacterArchetype}
+              pose={String(character.pose ?? "standing") as CharacterPose}
+              action={String(character.action ?? "idle") as CharacterAction}
+              accentRole={(character.accent_role ?? "accent_primary") as never}
+            />
+          </AbsoluteFill>
+          {scene.label ? (
+            <div style={{ ...labelStyle, position: "absolute", top: brand.composition.safe_area.top + 24, left: 80, right: 80 }}>
+              {String(scene.label)}
+            </div>
+          ) : null}
+        </AbsoluteFill>
+      );
+    }
+    case "environment_scene": {
+      const environment = (scene.environment ?? {}) as Record<string, unknown>;
+      return (
+        <AbsoluteFill>
+          <EnvironmentView
+            kind={String(environment.kind ?? "abstract") as EnvironmentKind}
+            motion={String(environment.motion ?? "static") as EnvironmentMotion}
+            intensity={typeof environment.intensity === "number" ? environment.intensity : 0.5}
+            seed={`${scene.scene_id}-environment`}
+          />
+          {scene.label ? (
+            <div
+              style={{
+                ...labelStyle,
+                position: "absolute",
+                bottom: brand.composition.safe_area.caption_band_bottom + 90,
+                left: 80,
+                right: 80,
+              }}
+            >
+              {String(scene.label)}
+            </div>
+          ) : null}
+        </AbsoluteFill>
+      );
+    }
     case "infographic":
       return (
         <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", padding: 80 }}>
@@ -206,7 +285,14 @@ export const FamilyScene: React.FC<FamilySceneProps> = ({ scene }) => {
           <DepthBackdrop seed={`${scene.scene_id}-depth`} />
         </CameraMove>
         <SafeAreaFrame>
-          <FamilyBody scene={scene} />
+          <DirectedCamera
+            movement={
+              (scene.shot as Record<string, unknown> | undefined)?.camera_movement as string | undefined
+            }
+            seed={`${scene.scene_id}-camera`}
+          >
+            <FamilyBody scene={scene} />
+          </DirectedCamera>
         </SafeAreaFrame>
         <BrandMark />
         <SceneProgress progress={progress} />
