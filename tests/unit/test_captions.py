@@ -13,23 +13,30 @@ from engine.audio.segments import allocate_segments, split_sentences
 from engine.animation.scene_spec import VideoSpec
 
 
-def _spec(durations: list[float]) -> VideoSpec:
+def _spec(
+    durations: list[float], narration: list[str | None] | None = None
+) -> VideoSpec:
+    scenes = [
+        {
+            "type": "remotion_typography",
+            "scene_id": f"scene_{i + 1:03d}",
+            "duration_seconds": d,
+            "title": f"Scene {i}",
+            "background": "gradient",
+        }
+        for i, d in enumerate(durations)
+    ]
+    if narration is not None:
+        for scene, text in zip(scenes, narration):
+            if text is not None:
+                scene["narration"] = text
     return VideoSpec.model_validate(
         {
             "title": "t",
             "width": 320,
             "height": 568,
             "fps": 30,
-            "scenes": [
-                {
-                    "type": "remotion_typography",
-                    "scene_id": f"scene_{i + 1:03d}",
-                    "duration_seconds": d,
-                    "title": f"Scene {i}",
-                    "background": "gradient",
-                }
-                for i, d in enumerate(durations)
-            ],
+            "scenes": scenes,
         }
     )
 
@@ -66,6 +73,41 @@ def test_allocate_segments_proportional_to_duration():
 def test_allocate_segments_empty_text():
     spec = _spec([1.0])
     assert allocate_segments("", spec, build_timeline(spec)) == []
+
+
+def test_allocate_segments_prefers_declared_bindings():
+    spec = _spec(
+        [1.0, 3.0],
+        narration=["First part here.", "Second part goes to scene two."],
+    )
+    narration = "First part here. Second part goes to scene two."
+    segments = allocate_segments(narration, spec, build_timeline(spec))
+    assert [segment.text for segment in segments] == [
+        "First part here.",
+        "Second part goes to scene two.",
+    ]
+    assert segments[1].start_seconds == 1.0
+
+
+def test_allocate_segments_falls_back_when_bindings_do_not_reconstruct():
+    spec = _spec(
+        [1.0, 3.0],
+        narration=["Different text entirely.", "More mismatched words."],
+    )
+    narration = "One. Two. Three. Four."
+    segments = allocate_segments(narration, spec, build_timeline(spec))
+    assert "Four." in segments[-1].text
+
+
+def test_allocate_segments_falls_back_when_a_binding_is_missing():
+    spec = _spec(
+        [1.0, 3.0],
+        narration=["First part here.", None],
+    )
+    narration = "First part here. Second part."
+    segments = allocate_segments(narration, spec, build_timeline(spec))
+    assert len(segments) == 1
+    assert "Second part" in segments[-1].text
 
 
 def test_caption_events_word_weighted():
