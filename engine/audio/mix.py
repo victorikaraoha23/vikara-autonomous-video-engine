@@ -17,6 +17,7 @@ from engine.rendering.ffmpeg import _tool_paths, probe_audio
 logger = logging.getLogger(__name__)
 
 LIMIT_CEILING = "0.891"
+LIMITER_GUARD = f"alimiter=limit={LIMIT_CEILING}:level=disabled"
 LOUDNESS_FILTER = "loudnorm=I=-16:TP=-1.0:LRA=11"
 
 
@@ -67,17 +68,17 @@ def mix_audio(
             f"[mus][voice_sidechain]sidechaincompress=threshold=0.02:ratio=6:"
             f"attack=20:release=400[duck];"
         )
-        filters += f"[duck][voice_mix]amix=inputs=2:duration=first:normalize=0,{LOUDNESS_FILTER},alimiter=limit={LIMIT_CEILING}[out]"
+        filters += f"[duck][voice_mix]amix=inputs=2:duration=first:normalize=0,{LOUDNESS_FILTER},{LIMITER_GUARD}[out]"
     elif narration:
         narration_mix = "".join(labels)
         filters += (
             f"{narration_mix}amix=inputs={len(labels)}:normalize=0,"
-            f"{LOUDNESS_FILTER},alimiter=limit={LIMIT_CEILING}[out]"
+            f"{LOUDNESS_FILTER},{LIMITER_GUARD}[out]"
         )
     elif music_path is not None:
         filters += (
             f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,"
-            f"volume={music_volume:.3f},{LOUDNESS_FILTER},alimiter=limit={LIMIT_CEILING}[out]"
+            f"volume={music_volume:.3f},{LOUDNESS_FILTER},{LIMITER_GUARD}[out]"
         )
     else:
         raise ValueError("Nothing to mix: provide narration, music, or both")

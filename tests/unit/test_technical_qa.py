@@ -207,3 +207,44 @@ def test_visual_sampling_keeps_midpoint_and_captures_scene_edges(tmp_path: Path)
     assert "scene_001.jpg" in names
     assert "scene_001__entrance.jpg" in names
     assert "scene_001__exit.jpg" in names
+
+
+@needs_ffmpeg
+def test_burn_subtitles_places_captions_in_bottom_band(tmp_path: Path):
+    import os
+
+    if not os.environ.get("FONTCONFIG_PATH") and not Path("/etc/fonts").exists():
+        pytest.skip("no fontconfig available; libass cannot resolve fonts")
+    _render_clip(tmp_path, duration=2.0, size="1080x1920")
+    subtitles = tmp_path / "captions.srt"
+    subtitles.write_text(
+        "1\n00:00:00,200 --> 00:00:01,800\nA test caption.\n",
+        encoding="utf-8",
+    )
+    output = burn_subtitles(tmp_path / "final.mp4", subtitles, tmp_path / "captioned.mp4")
+    ffmpeg, _ = _tool_paths()
+    cropped = tmp_path / "band.png"
+    subprocess.run(
+        [
+            ffmpeg, "-y", "-v", "error",
+            "-ss", "1.0", "-i", str(output),
+            "-frames:v", "1",
+            "-vf", "crop=1080:400:0:1400",
+            str(cropped),
+        ],
+        check=True, capture_output=True,
+    )
+    probe = subprocess.run(
+        [ffmpeg, "-i", str(cropped), "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YMAX", "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    assert "YMAX=" in probe.stderr
+    ymax_values = [
+        float(line.split("YMAX=")[1].split(" ")[0])
+        for line in probe.stderr.splitlines()
+        if "YMAX=" in line
+    ]
+    assert ymax_values and max(ymax_values) > 200, (
+        "caption band contains no bright text pixels; captions were not "
+        f"rendered in the bottom band (YMAX={ymax_values})"
+    )
