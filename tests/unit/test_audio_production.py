@@ -187,13 +187,17 @@ class TestPlanJobAudio:
         assert (tmp_path / "captions.srt").exists()
         assert (tmp_path / "captions.vtt").exists()
 
-    def test_no_provider_skips_narration_but_keeps_music(self, tmp_path: Path):
+    def test_no_provider_skips_narration_but_keeps_music(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        from engine.config import get_settings
+
+        monkeypatch.setattr(get_settings(), "narration_provider", "none")
         manifest = plan_job_audio(
             _spec([1.0]),
             "Some narration.",
             "job_a2",
             tmp_path,
-            provider=None,
         )
         assert manifest["segments"][0]["status"] == "skipped"
         assert manifest["audio_present"] is True
