@@ -86,11 +86,11 @@ Use alembic upgrade head for schema changes. Production processes never call cre
 
 ## Brand system, scene families, QA and revision
 
-Visual output is governed by a versioned brand system: Loop Lore tokens (palette roles, typography, safe areas, motion, transitions) are the single source of truth for renderers, with fonts bundled locally. The director plans in eight validated scene families (hooks, kinetic type, concept diagrams, process flows, comparisons, quotes, atmospheric metaphors, infographics) instead of title cards.
+Visual output is governed by a versioned brand system: Loop Lore tokens (palette roles, typography, safe areas, motion, transitions) are the single source of truth for renderers, with fonts bundled locally. The director plans in ten validated scene families (hooks, kinetic type, concept diagrams, process flows, comparisons, quotes, atmospheric metaphors, infographics, character-driven scenes, and environment scenes) instead of title cards, with shot plans, narrative beats, and narration bindings validated before any rendering. Complex choreography runs through GSAP on paused, seek-only timelines so every frame is reproducible in any render order; Blender remains optional because 3D scenes can declare a validated 2D fallback that renders when the binary is missing.
 
 Technical QA is a blocking gate (H.264 High@4.1, yuv420p, +faststart). Optional AI creative review receives the actual rendered frames and a deterministic scorecard (no blocking findings, overall >= 85, every category >= 80) decides acceptance. Rejections trigger the revision system: findings are triaged and repaired at scene granularity first, with a bounded full replan as fallback and a full audit trail.
 
-Docs: [architecture](docs/architecture.md), [director](docs/director.md), [scene families](docs/scene-families.md), [QA](docs/qa.md), [revision](docs/revision.md), [observability](docs/observability.md), [testing](docs/testing.md), [showcase](docs/showcase.md).
+Docs: [architecture](docs/architecture.md), [director](docs/director.md), [scene families](docs/scene-families.md), [animation](docs/animation.md), [QA](docs/qa.md), [revision](docs/revision.md), [observability](docs/observability.md), [testing](docs/testing.md), [pilot](docs/pilot.md), [showcase](docs/showcase.md).
 
 ## Observability and render profiles
 

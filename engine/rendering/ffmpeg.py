@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+LIBASS_DEFAULT_PLAY_RES_Y = 288.0
 
 
 @dataclass(frozen=True)
@@ -20,6 +23,12 @@ class ProbeResult:
     audio_codec: str | None
     has_audio: bool
     pix_fmt: str | None = None
+
+
+def _fontconfig_path() -> str | None:
+    from engine.config import get_settings
+
+    return get_settings().fontconfig_path
 
 
 def _tool_paths() -> tuple[str, str]:
@@ -211,13 +220,17 @@ def burn_subtitles(
     output_path: Path,
     *,
     font_name: str = "Arial",
-    font_size: int = 20,
-    margin_vertical: int = 250,
+    font_size: int = 34,
+    margin_vertical: int = 120,
 ) -> Path:
     """Burn SRT captions into the video with a mobile-safe, high-contrast style.
 
     The original audio stream is copied unchanged. Caption rendering is a
     deliberate re-encode and fails loudly if FFmpeg lacks the subtitles filter.
+    `font_size` and `margin_vertical` are canvas pixels on the composed video
+    (brand caption scale and caption band); they are converted to libass
+    units against libass's default 288-unit PlayResY so captions land in the
+    bottom caption band at any resolution.
     """
     ffmpeg, _ = _tool_paths()
     video_path = Path(video_path)
@@ -230,14 +243,17 @@ def burn_subtitles(
     # and escape characters that would otherwise terminate the filter argument.
     subtitle_name = str(subtitles_path.resolve()).replace("\\", "/")
     subtitle_name = subtitle_name.replace(":", r"\:").replace("'", r"\'")
+    probe_result = probe(video_path)
+    libass_scale = LIBASS_DEFAULT_PLAY_RES_Y / max(probe_result.height, 1)
+    ass_font_size = max(1, round(font_size * libass_scale))
+    ass_margin = max(1, round(margin_vertical * libass_scale))
     style = (
-        f"FontName={font_name},FontSize={font_size},"
+        f"FontName={font_name},FontSize={ass_font_size},"
         "PrimaryColour=&H00FFFFFF,OutlineColour=&HCC000000,"
         "BorderStyle=3,Outline=2,Shadow=0,"
-        f"MarginV={margin_vertical},Alignment=2"
+        f"MarginV={ass_margin},Alignment=2"
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    probe_result = probe(video_path)
     command = [
         ffmpeg, "-y", "-v", "error",
         "-i", str(video_path),
@@ -251,8 +267,12 @@ def burn_subtitles(
     else:
         command += ["-an"]
     command.append(str(output_path))
+    env = dict(os.environ)
+    fontconfig_path = _fontconfig_path()
+    if fontconfig_path and "FONTCONFIG_PATH" not in env:
+        env["FONTCONFIG_PATH"] = fontconfig_path
     result = subprocess.run(
-        command, capture_output=True, text=True, timeout=1800
+        command, capture_output=True, text=True, timeout=1800, env=env
     )
     if result.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
         raise RuntimeError(f"Caption burn-in failed: {result.stderr[-3000:]}")

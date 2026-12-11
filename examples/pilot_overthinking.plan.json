@@ -1,0 +1,433 @@
+{
+  "title": "Why Your Brain Makes You Overthink Everything",
+  "brief": "A 71-second Loop Lore pilot that explains overthinking as a rehearsal loop, not a solution strategy. The story moves from a 2 a.m. relatable moment into the mechanics of rumination, then resolves with attention as the exit.",
+  "audience": "Viewers interested in psychology and everyday cognitive experience",
+  "narration_script": "Your brain is not broken. It is just doing its job too well. It is 2 a.m. The day is over, but your mind starts replaying every conversation you had. Psychologists call this rumination: a loop where thought feeds on itself. The brain treats every open question like a threat that must be solved tonight. So it imagines outcomes. Then outcomes of outcomes. The maze grows with every step. Here is the twist: the loop is not solving anything. It is just rehearsal. Uncertainty goes in, simulation comes out. Each pass feels productive, but nothing new ever enters. The way out is not more thinking. It is noticing that you are inside the loop. Name the loop, and it loosens. Attention is the exit door. Follow Loop Lore, and decode one mental pattern at a time.",
+  "content_understanding": {
+    "subject": "Why the brain overthinks and how rumination sustains itself",
+    "thesis": "Overthinking is a rehearsal loop that feels productive while producing nothing; noticing the loop is the way out",
+    "audience": "Viewers interested in psychology and everyday cognitive experience",
+    "takeaways": [
+      "Rumination is thought feeding on itself in a closed loop",
+      "The brain treats open questions as threats it must solve now",
+      "Rehearsing outcomes feels productive but nothing new enters",
+      "Noticing the loop, not out-thinking it, is the exit"
+    ],
+    "emotional_arc": [
+      "intrigue",
+      "recognition",
+      "dread",
+      "escalation",
+      "surprise",
+      "clarity",
+      "calm",
+      "resolve"
+    ],
+    "claims_to_verify": [
+      "Rumination is described in psychology as repetitive negative thinking",
+      "Rehearsal of outcomes does not add new information"
+    ]
+  },
+  "narrative": {
+    "hook": "Your brain is not broken; it is doing its job too well",
+    "context": "At 2 a.m. the mind replays conversations: psychologists call it rumination",
+    "development": [
+      "The brain treats open questions as threats to solve tonight",
+      "Imagined outcomes branch into an ever-growing maze",
+      "The loop rehearses without resolving"
+    ],
+    "key_insight": "Each pass of the loop feels productive but nothing new ever enters",
+    "resolution": "Noticing that you are inside the loop loosens it; attention is the exit",
+    "cta": "Follow Loop Lore and decode one mental pattern at a time"
+  },
+  "beats": [
+    {
+      "role": "hook",
+      "scene_ids": ["scene_001"],
+      "purpose": "Promise a mechanism behind a familiar feeling before explaining anything"
+    },
+    {
+      "role": "curiosity",
+      "scene_ids": ["scene_002"],
+      "purpose": "Anchor the topic in a recognizable 2 a.m. overthinking moment"
+    },
+    {
+      "role": "context",
+      "scene_ids": ["scene_003"],
+      "purpose": "Introduce rumination as a self-feeding loop through a receding corridor"
+    },
+    {
+      "role": "conflict",
+      "scene_ids": ["scene_004"],
+      "purpose": "Frame open questions as threats the brain insists on solving tonight"
+    },
+    {
+      "role": "escalation",
+      "scene_ids": ["scene_005"],
+      "purpose": "Visualize branching outcomes as an expanding maze"
+    },
+    {
+      "role": "revelation",
+      "scene_ids": ["scene_006"],
+      "purpose": "Reveal that the loop is rehearsal, not problem solving"
+    },
+    {
+      "role": "explanation",
+      "scene_ids": ["scene_007"],
+      "purpose": "Diagram the mechanism: uncertainty in, simulation out, nothing new enters"
+    },
+    {
+      "role": "reflection",
+      "scene_ids": ["scene_008"],
+      "purpose": "Turn inward: the exit is noticing the loop from inside it"
+    },
+    {
+      "role": "resolution",
+      "scene_ids": ["scene_009"],
+      "purpose": "Deliver the actionable resolution: name the loop and it loosens"
+    },
+    {
+      "role": "cta",
+      "scene_ids": ["scene_010"],
+      "purpose": "Close with the channel promise: decode one pattern at a time"
+    }
+  ],
+  "spec": {
+    "spec_version": "1",
+    "title": "Why Your Brain Makes You Overthink Everything",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "scenes": [
+      {
+        "type": "cinematic_hook",
+        "scene_id": "scene_001",
+        "duration_seconds": 6.0,
+        "transition_in": "cut",
+        "transition_out": "mask_reveal",
+        "headline": "Why your brain overthinks everything",
+        "kicker": "Loop Lore",
+        "motif": "particles",
+        "narration": "Your brain is not broken. It is just doing its job too well.",
+        "audio_events": [{ "event": "impact", "at": 0.08 }],
+        "shot": {
+          "shot_type": "establishing",
+          "camera_movement": "static",
+          "framing": "headline centred in the upper third, particles drifting through the lower two thirds",
+          "subject": "the promise of a mechanism",
+          "environment": "atmospheric dark space with drifting particles",
+          "lighting_direction": "ambient",
+          "color_treatment": "signature_accent",
+          "intent": "Cold open: one strong line materialises out of drifting particles, promising a mechanism behind a familiar feeling"
+        }
+      },
+      {
+        "type": "character_scene",
+        "scene_id": "scene_002",
+        "duration_seconds": 7.0,
+        "transition_in": "mask_reveal",
+        "transition_out": "cut",
+        "label": "2 a.m.",
+        "character": {
+          "archetype": "figure",
+          "pose": "sitting",
+          "action": "idle",
+          "accent_role": "accent_primary"
+        },
+        "environment": {
+          "kind": "room",
+          "motion": "static",
+          "intensity": 0.3
+        },
+        "prop": "clock",
+        "narration": "It is 2 a.m. The day is over, but your mind starts replaying every conversation you had.",
+        "audio_events": [{ "event": "tick", "at": 0.35 }],
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "drift",
+          "framing": "character seated left of centre, clock reading 2 a.m. on the right",
+          "subject": "the overthinker",
+          "subject_action": "sitting awake, replaying the day",
+          "environment": "dark bedroom reduced to a bed, a wall and a clock",
+          "background_action": "faint memory shapes drift past the wall",
+          "lighting_direction": "side",
+          "color_treatment": "cold_accent",
+          "intent": "Recognition beat: a solitary figure at 2 a.m., the clock ticking while replayed conversations drift past"
+        }
+      },
+      {
+        "type": "environment_scene",
+        "scene_id": "scene_003",
+        "duration_seconds": 7.0,
+        "transition_in": "cut",
+        "transition_out": "directional_wipe",
+        "label": "rumination",
+        "environment": {
+          "kind": "corridor",
+          "motion": "receding",
+          "intensity": 0.6
+        },
+        "narration": "Psychologists call this rumination: a loop where thought feeds on itself.",
+        "shot": {
+          "shot_type": "wide",
+          "camera_movement": "pan_right",
+          "framing": "corridor vanishing point slightly right of centre",
+          "environment": "an endless corridor that feeds back into its own entrance",
+          "environment_action": "the corridor recedes as thought feeds thought",
+          "lighting_direction": "back_light",
+          "color_treatment": "cold_accent",
+          "intent": "Introduce rumination as a space: a corridor that recedes yet returns into itself, thought feeding thought"
+        }
+      },
+      {
+        "type": "character_scene",
+        "scene_id": "scene_004",
+        "duration_seconds": 7.0,
+        "transition_in": "directional_wipe",
+        "transition_out": "cut",
+        "label": "open questions",
+        "character": {
+          "archetype": "shadow",
+          "pose": "hunched",
+          "action": "hesitating",
+          "accent_role": "semantic_tension"
+        },
+        "environment": {
+          "kind": "room",
+          "motion": "static",
+          "intensity": 0.5
+        },
+        "prop": "door",
+        "narration": "The brain treats every open question like a threat that must be solved tonight.",
+        "audio_events": [{ "event": "tick", "at": 0.5 }],
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "push_in",
+          "framing": "hunched figure left, an ajar door leaking light on the right",
+          "subject": "the overthinker under pressure",
+          "subject_action": "hunched, hesitating before an unresolved question",
+          "environment": "dark room with one ajar door",
+          "background_action": "the door light pulses like an unresolved alert",
+          "lighting_direction": "under",
+          "color_treatment": "high_contrast",
+          "intent": "Conflict: an unresolved question becomes a threatening doorway the character cannot leave unsolved"
+        }
+      },
+      {
+        "type": "environment_scene",
+        "scene_id": "scene_005",
+        "duration_seconds": 7.0,
+        "transition_in": "cut",
+        "transition_out": "scale_blend",
+        "label": "what if",
+        "environment": {
+          "kind": "maze",
+          "motion": "expanding",
+          "intensity": 0.85
+        },
+        "narration": "So it imagines outcomes. Then outcomes of outcomes. The maze grows with every step.",
+        "audio_events": [{ "event": "whoosh", "at": 0.45 }],
+        "shot": {
+          "shot_type": "wide",
+          "camera_movement": "pull_back",
+          "framing": "maze filling the frame, walls multiplying outward from the centre",
+          "environment": "a branching maze of imagined outcomes",
+          "environment_action": "the maze expands as each outcome spawns more",
+          "lighting_direction": "top",
+          "color_treatment": "cold_accent",
+          "intent": "Escalation: the camera pulls back as the maze multiplies, each imagined outcome spawning more"
+        }
+      },
+      {
+        "type": "blender_3d",
+        "scene_id": "scene_006",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "light_sweep",
+        "template": "thought_loop",
+        "visual_goal": "A luminous torus knot loops through itself in cinematic dark space, rehearsing the same rotation without progress while the camera dollies in and the loop visibly tightens",
+        "background_role": "background_ink",
+        "objects": [
+          {
+            "asset_id": "loop_core",
+            "geometry": "torus_knot",
+            "position": [0.0, 0.0, 0.0],
+            "scale": 1.6,
+            "color_role": "accent_primary",
+            "spin": "clockwise"
+          },
+          {
+            "asset_id": "echo",
+            "geometry": "icosphere",
+            "position": [2.4, 0.6, -1.0],
+            "scale": 0.6,
+            "color_role": "support_cyan",
+            "spin": "counter_clockwise"
+          }
+        ],
+        "camera": {
+          "movement": "dolly_in",
+          "start_distance": 9.0,
+          "end_distance": 5.5
+        },
+        "lighting": {
+          "preset": "cinematic_dark",
+          "key_light_energy": 800.0
+        },
+        "render": {
+          "engine": "CYCLES",
+          "samples": 32
+        },
+        "narration": "Here is the twist: the loop is not solving anything. It is just rehearsal.",
+        "audio_events": [
+          { "event": "tick", "at": 0.25 },
+          { "event": "impact", "at": 0.65 }
+        ],
+        "shot": {
+          "shot_type": "abstract",
+          "camera_movement": "push_in",
+          "framing": "the loop object centred, slowly tightening as the camera approaches",
+          "subject": "the thought loop itself",
+          "subject_action": "rehearsing the same rotation without progress",
+          "environment": "cinematic dark void",
+          "lighting_direction": "back_light",
+          "color_treatment": "signature_accent",
+          "intent": "Revelation in 3D: the loop object rehearsing the same rotation, beautiful and completely unproductive"
+        },
+        "fallback_family": "atmospheric_metaphor",
+        "fallback_scene": {
+          "type": "atmospheric_metaphor",
+          "scene_id": "scene_006_fallback",
+          "duration_seconds": 8.0,
+          "transition_in": "scale_blend",
+          "transition_out": "light_sweep",
+          "label": "rehearsal",
+          "motif": "orbit",
+          "narration": "Here is the twist: the loop is not solving anything. It is just rehearsal.",
+          "audio_events": [
+            { "event": "tick", "at": 0.25 },
+            { "event": "impact", "at": 0.65 }
+          ],
+          "shot": {
+            "shot_type": "abstract",
+            "camera_movement": "push_in",
+            "framing": "orbiting rings centred, tightening toward the core",
+            "subject": "the rehearsal loop",
+            "environment": "dark atmospheric space",
+            "lighting_direction": "back_light",
+            "color_treatment": "signature_accent",
+            "intent": "Two-dimensional revelation: orbiting rings rehearse the same circuit and tighten without resolving"
+          }
+        }
+      },
+      {
+        "type": "concept_diagram",
+        "scene_id": "scene_007",
+        "duration_seconds": 8.0,
+        "transition_in": "light_sweep",
+        "transition_out": "cut",
+        "title": "The rumination loop",
+        "nodes": [
+          { "id": "uncertainty", "label": "Uncertainty", "role": "tension" },
+          { "id": "simulation", "label": "Simulation", "role": "primary" },
+          { "id": "rehearsal", "label": "Rehearsal", "role": "secondary" }
+        ],
+        "edges": [
+          { "from_node": "uncertainty", "to_node": "simulation", "style": "solid" },
+          { "from_node": "simulation", "to_node": "rehearsal", "style": "solid" },
+          { "from_node": "rehearsal", "to_node": "simulation", "style": "tension" }
+        ],
+        "layout": "radial",
+        "narration": "Uncertainty goes in, simulation comes out. Each pass feels productive, but nothing new ever enters.",
+        "shot": {
+          "shot_type": "close_up",
+          "camera_movement": "tilt_down",
+          "framing": "radial diagram centred, the tension node emphasised in red",
+          "subject": "the rumination mechanism",
+          "environment": "abstract conceptual space",
+          "background_action": "the rehearsal-to-simulation edge pulses as the loop closes",
+          "lighting_direction": "ambient",
+          "color_treatment": "neutral",
+          "intent": "Explain the mechanism cleanly: uncertainty feeds simulation, simulation feeds rehearsal, rehearsal loops straight back"
+        }
+      },
+      {
+        "type": "character_scene",
+        "scene_id": "scene_008",
+        "duration_seconds": 8.0,
+        "transition_in": "cut",
+        "transition_out": "scale_blend",
+        "label": "noticing",
+        "character": {
+          "archetype": "outline",
+          "pose": "standing",
+          "action": "turning",
+          "accent_role": "semantic_insight"
+        },
+        "environment": {
+          "kind": "room",
+          "motion": "looping",
+          "intensity": 0.35
+        },
+        "prop": "mirror",
+        "narration": "The way out is not more thinking. It is noticing that you are inside the loop.",
+        "audio_events": [{ "event": "tick", "at": 0.6 }],
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "push_in",
+          "framing": "figure facing a tall mirror, the loop visible as a faint ring behind both",
+          "subject": "the overthinker noticing the loop",
+          "subject_action": "turning to face the mirror",
+          "environment": "the same dark room, now seen for what it is",
+          "background_action": "the looping room walls slow down",
+          "lighting_direction": "front",
+          "color_treatment": "warm_accent",
+          "intent": "Reflection: the character turns and sees the loop from inside it; warmth returns as noticing begins"
+        }
+      },
+      {
+        "type": "quote_insight",
+        "scene_id": "scene_009",
+        "duration_seconds": 7.0,
+        "transition_in": "scale_blend",
+        "transition_out": "cut",
+        "quote": "Name the loop, and it loosens. Attention is the exit door.",
+        "kind": "insight",
+        "narration": "Name the loop, and it loosens. Attention is the exit door.",
+        "audio_events": [{ "event": "impact", "at": 0.15 }],
+        "shot": {
+          "shot_type": "close_up",
+          "camera_movement": "static",
+          "framing": "insight panel centred with generous negative space",
+          "subject": "the resolution",
+          "environment": "calm conceptual space",
+          "lighting_direction": "front",
+          "color_treatment": "warm_accent",
+          "intent": "Resolution: one sentence held still long enough to land, warmth replacing the cold palette"
+        }
+      },
+      {
+        "type": "kinetic_type",
+        "scene_id": "scene_010",
+        "duration_seconds": 6.0,
+        "transition_in": "cut",
+        "transition_out": "cut",
+        "phrase": "Decode one pattern at a time.",
+        "emphasis": ["Decode", "pattern"],
+        "motif": "gradient",
+        "narration": "Follow Loop Lore, and decode one mental pattern at a time.",
+        "audio_events": [{ "event": "impact", "at": 0.1 }],
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "drift",
+          "framing": "phrase centred, emphasis words punching forward on the beat",
+          "subject": "the channel promise",
+          "environment": "brand gradient field",
+          "lighting_direction": "ambient",
+          "color_treatment": "signature_accent",
+          "intent": "Close on the channel promise with restrained kinetic emphasis on the two words that matter"
+        }
+      }
+    ]
+  }
+}

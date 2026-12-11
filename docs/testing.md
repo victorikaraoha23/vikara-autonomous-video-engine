@@ -16,6 +16,12 @@ Real-render integration tests run in CI (ffmpeg, Blender, headless Chromium
 installed there) and locally whenever `remotion/node_modules` and a browser
 are present; they skip cleanly otherwise.
 
+On restricted machines that lack system NSS/NSPR libraries or a fontconfig
+tree, Remotion's headless browser and the caption burn-in still work when
+`VIKARA_RENDERER_LIB_PATH` points at locally extracted Chromium runtime
+libraries and `VIKARA_FONTCONFIG_PATH` points at a minimal fontconfig
+directory; see [pilot](pilot.md) for the exact recipe.
+
 ## Running
 
 ```bash

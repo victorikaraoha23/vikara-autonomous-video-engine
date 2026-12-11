@@ -11,14 +11,103 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 TRANSITION_NAMES = Literal[
     "cut", "directional_wipe", "mask_reveal", "scale_blend", "light_sweep"
 ]
 
+SHOT_TYPES = Literal[
+    "establishing", "wide", "medium", "close_up", "insert", "abstract"
+]
+CAMERA_MOVEMENTS = Literal[
+    "static", "push_in", "pull_back", "pan_left", "pan_right",
+    "tilt_up", "tilt_down", "drift",
+]
+LIGHTING_DIRECTIONS = Literal[
+    "front", "side", "back_light", "top", "under", "ambient"
+]
+COLOR_TREATMENTS = Literal[
+    "neutral", "warm_accent", "cold_accent", "high_contrast", "muted",
+    "signature_accent",
+]
+FALLBACK_FAMILY_NAMES = Literal[
+    "cinematic_hook", "kinetic_type", "concept_diagram", "process_flow",
+    "comparison", "quote_insight", "atmospheric_metaphor", "infographic",
+]
 
-class SceneFamilyBase(BaseModel):
+
+class ShotPlan(BaseModel):
+    """Director's shot intent for one scene: what the shot shows and why.
+
+    The visual concept (`intent`) is required; every other field defaults so
+    the plan can be as specific as the story needs without blocking simple
+    scenes. All values are constrained vocabulary — never raw styling.
+    """
+
+    shot_type: SHOT_TYPES = "medium"
+    camera_movement: CAMERA_MOVEMENTS = "static"
+    framing: str = Field(default="", max_length=200)
+    subject: str = Field(default="", max_length=200)
+    subject_action: str = Field(default="", max_length=200)
+    environment: str = Field(default="", max_length=200)
+    environment_action: str = Field(default="", max_length=200)
+    background_action: str = Field(default="", max_length=200)
+    lighting_direction: LIGHTING_DIRECTIONS = "ambient"
+    color_treatment: COLOR_TREATMENTS = "neutral"
+    intent: str = Field(min_length=3, max_length=300)
+
+
+AUDIO_EVENT_NAMES = Literal["whoosh", "tick", "impact"]
+
+
+class AudioEvent(BaseModel):
+    """One director-declared sound accent inside a scene.
+
+    `at` is a fraction of the scene duration (0 = scene start, 1 = scene
+    end), so events stay aligned when durations change. Declared events
+    replace the renderer's semantic defaults for that scene: the director is
+    responsible for binding each accent to a real visual moment.
+    """
+
+    event: AUDIO_EVENT_NAMES
+    at: float = Field(ge=0.0, le=1.0)
+
+
+class SceneStoryMetadata(BaseModel):
+    """Optional storytelling metadata shared by every scene type.
+
+    All fields are optional and default to None so stored specs and direct
+    VideoSpec submissions keep validating unchanged. `narration` binds the
+    exact narration text this scene covers; `shot` carries the shot plan;
+    `fallback_family` names the 2D family to use if a Blender scene cannot
+    render; `audio_events` declares sound accents tied to visual moments.
+    """
+
+    narration: str | None = Field(default=None, max_length=2000)
+    shot: ShotPlan | None = None
+    fallback_family: FALLBACK_FAMILY_NAMES | None = None
+    audio_events: list[AudioEvent] | None = Field(default=None, max_length=6)
+
+    @field_validator("narration")
+    @classmethod
+    def narration_not_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("narration binding must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def check_fallback(self) -> "SceneStoryMetadata":
+        own_type = getattr(self, "type", None)
+        if self.fallback_family is not None and own_type != "blender_3d":
+            raise ValueError(
+                "fallback_family applies only to blender_3d scenes; "
+                "2D families always render"
+            )
+        return self
+
+
+class SceneFamilyBase(SceneStoryMetadata):
     scene_id: str = Field(pattern=r"^scene_[0-9a-zA-Z_]{1,63}$")
     duration_seconds: float = Field(gt=0, le=60.0)
     transition_in: TRANSITION_NAMES = "cut"
@@ -173,6 +262,47 @@ class MetricSpec(BaseModel):
     detail: str | None = Field(default=None, max_length=90)
 
 
+class CharacterSpec(BaseModel):
+    """A reusable character instance; the same archetype is the same person."""
+
+    archetype: Literal["figure", "shadow", "outline"] = "figure"
+    pose: Literal["standing", "sitting", "hunched"] = "standing"
+    action: Literal["idle", "walking", "hesitating", "reaching", "turning"] = "idle"
+    accent_role: Literal[
+        "accent_primary",
+        "accent_secondary",
+        "support_cyan",
+        "semantic_tension",
+        "semantic_insight",
+    ] = "accent_primary"
+
+
+class EnvironmentSpec(BaseModel):
+    """A reusable psychological environment with a meaningful motion mode."""
+
+    kind: Literal["room", "corridor", "maze", "abstract", "memory"] = "abstract"
+    motion: Literal["static", "receding", "expanding", "looping"] = "static"
+    intensity: float = Field(default=0.5, ge=0, le=1)
+
+
+class CharacterScene(SceneFamilyBase):
+    """A character living through the story moment inside an environment."""
+
+    type: Literal["character_scene"] = "character_scene"
+    label: str | None = Field(default=None, max_length=120)
+    character: CharacterSpec = CharacterSpec()
+    environment: EnvironmentSpec | None = None
+    prop: Literal["none", "door", "clock", "mirror"] = "none"
+
+
+class EnvironmentScene(SceneFamilyBase):
+    """The space itself carries the meaning: corridors, mazes, expanding rooms."""
+
+    type: Literal["environment_scene"] = "environment_scene"
+    label: str | None = Field(default=None, max_length=120)
+    environment: EnvironmentSpec = EnvironmentSpec()
+
+
 class InfographicScene(SceneFamilyBase):
     """Data, structured facts, and concise visual explanations."""
 
@@ -199,6 +329,8 @@ FAMILY_TYPES: dict[str, type[BaseModel]] = {
         QuoteInsightScene,
         AtmosphericMetaphorScene,
         InfographicScene,
+        CharacterScene,
+        EnvironmentScene,
     )
 }
 

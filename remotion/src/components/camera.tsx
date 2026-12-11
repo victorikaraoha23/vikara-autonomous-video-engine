@@ -83,3 +83,57 @@ export const DepthBackdrop: React.FC<{ seed?: string }> = ({ seed = "depth" }) =
     </AbsoluteFill>
   );
 };
+
+export type CameraMovement =
+  | "static"
+  | "push_in"
+  | "pull_back"
+  | "pan_left"
+  | "pan_right"
+  | "tilt_up"
+  | "tilt_down"
+  | "drift";
+
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+export const DirectedCamera: React.FC<{
+  movement?: CameraMovement | string;
+  seed?: string;
+  children: React.ReactNode;
+}> = ({ movement = "static", seed = "directed-camera", children }) => {
+  const frame = useCurrentFrame();
+  const { durationInFrames } = useVideoConfig();
+  if (movement === "static") {
+    return <AbsoluteFill>{children}</AbsoluteFill>;
+  }
+  const t = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
+  const eased = smooth(Math.min(1, Math.max(0, t)));
+  const randoms = seededFloats(seed, 2);
+  let transform = "none";
+  if (movement === "push_in") {
+    const scale = 1 + 0.1 * eased;
+    transform = `scale(${scale})`;
+  } else if (movement === "pull_back") {
+    const scale = 1.12 - 0.12 * eased;
+    transform = `scale(${scale})`;
+  } else if (movement === "pan_left") {
+    transform = `translate3d(${60 * eased}px, 0, 0) scale(1.06)`;
+  } else if (movement === "pan_right") {
+    transform = `translate3d(${-60 * eased}px, 0, 0) scale(1.06)`;
+  } else if (movement === "tilt_up") {
+    transform = `translate3d(0, ${48 * eased}px, 0) scale(1.06)`;
+  } else if (movement === "tilt_down") {
+    transform = `translate3d(0, ${-48 * eased}px, 0) scale(1.06)`;
+  } else if (movement === "drift") {
+    const dx = (randoms[0] - 0.5) * 36 * eased;
+    const dy = (randoms[1] - 0.5) * 26 * eased;
+    transform = `translate3d(${dx}px, ${dy}px, 0) scale(${1 + 0.04 * eased})`;
+  }
+  return (
+    <AbsoluteFill style={{ overflow: "hidden" }}>
+      <AbsoluteFill style={{ transform }}>{children}</AbsoluteFill>
+    </AbsoluteFill>
+  );
+};

@@ -6,12 +6,15 @@ import pytest
 from pydantic import ValidationError
 
 from engine.animation.families import (
+    CharacterScene,
     CinematicHookScene,
     ConceptDiagramScene,
+    EnvironmentScene,
     InfographicScene,
     KineticTypeScene,
     ProcessFlowScene,
 )
+from engine.director.storyboard import ProductionPlan
 from engine.animation.scene_spec import Scene, VideoSpec
 from engine.rendering.remotion_renderer import composition_for
 
@@ -222,3 +225,148 @@ def test_composition_mapping_rejects_blender() -> None:
     ).scenes[0]
     with pytest.raises(ValueError, match="not a Remotion scene"):
         composition_for(blender)
+
+
+def character_scene(**overrides) -> dict:
+    payload = {
+        "type": "character_scene",
+        "scene_id": "scene_020",
+        "duration_seconds": 4.0,
+        "character": {
+            "archetype": "shadow",
+            "pose": "standing",
+            "action": "hesitating",
+            "accent_role": "semantic_tension",
+        },
+        "environment": {
+            "kind": "corridor",
+            "motion": "looping",
+            "intensity": 0.8,
+        },
+        "prop": "door",
+        "label": "Every doorway is another version of tonight.",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def environment_scene(**overrides) -> dict:
+    payload = {
+        "type": "environment_scene",
+        "scene_id": "scene_021",
+        "duration_seconds": 3.5,
+        "environment": {
+            "kind": "maze",
+            "motion": "expanding",
+            "intensity": 0.6,
+        },
+        "label": "The maze grows with every answer.",
+    }
+    payload.update(overrides)
+    return payload
+
+
+class TestCharacterScene:
+    def test_validates(self) -> None:
+        scene = CharacterScene.model_validate(character_scene())
+        assert scene.character.archetype == "shadow"
+        assert scene.character.action == "hesitating"
+        assert scene.environment is not None
+        assert scene.environment.kind == "corridor"
+        assert scene.prop == "door"
+
+    def test_defaults(self) -> None:
+        scene = CharacterScene.model_validate(
+            {"scene_id": "scene_020", "duration_seconds": 3.0}
+        )
+        assert scene.character.archetype == "figure"
+        assert scene.character.action == "idle"
+        assert scene.environment is None
+        assert scene.prop == "none"
+
+    @pytest.mark.parametrize(
+        "field, value",
+        [
+            ("archetype", "robot"),
+            ("pose", "floating"),
+            ("action", "flying"),
+            ("accent_role", "#ff0000"),
+        ],
+    )
+    def test_invalid_character_values_rejected(self, field: str, value: str) -> None:
+        payload = character_scene()
+        payload["character"][field] = value
+        with pytest.raises(ValidationError):
+            CharacterScene.model_validate(payload)
+
+    @pytest.mark.parametrize(
+        "field, value",
+        [("kind", "city"), ("motion", "shaking"), ("intensity", 1.5)],
+    )
+    def test_invalid_environment_values_rejected(self, field: str, value) -> None:
+        payload = character_scene()
+        payload["environment"][field] = value
+        with pytest.raises(ValidationError):
+            CharacterScene.model_validate(payload)
+
+    def test_invalid_prop_rejected(self) -> None:
+        with pytest.raises(ValidationError):
+            CharacterScene.model_validate(character_scene(prop="puzzle"))
+
+    def test_dispatches_to_family_scene(self) -> None:
+        assert composition_for(CharacterScene.model_validate(character_scene())) == "FamilyScene"
+
+    def test_streak_rule_applies(self) -> None:
+        scenes = [
+            character_scene(scene_id=f"scene_{index:03d}") for index in range(1, 4)
+        ]
+        with pytest.raises(ValidationError, match="consecutive"):
+            ProductionPlan.model_validate(
+                {
+                    "title": "t",
+                    "brief": "b",
+                    "narration_script": "s",
+                    "spec": {
+                        "width": 320,
+                        "height": 568,
+                        "fps": 30,
+                        "scenes": scenes,
+                    },
+                }
+            )
+
+
+class TestEnvironmentScene:
+    def test_validates(self) -> None:
+        scene = EnvironmentScene.model_validate(environment_scene())
+        assert scene.environment.kind == "maze"
+        assert scene.environment.motion == "expanding"
+
+    def test_environment_required_defaults_apply(self) -> None:
+        scene = EnvironmentScene.model_validate(
+            {"scene_id": "scene_021", "duration_seconds": 3.0}
+        )
+        assert scene.environment.kind == "abstract"
+
+    def test_invalid_kind_rejected(self) -> None:
+        payload = environment_scene()
+        payload["environment"]["kind"] = "city"
+        with pytest.raises(ValidationError):
+            EnvironmentScene.model_validate(payload)
+
+    def test_dispatches_to_family_scene(self) -> None:
+        assert composition_for(EnvironmentScene.model_validate(environment_scene())) == "FamilyScene"
+
+    def test_scene_union_accepts_both(self) -> None:
+        spec = VideoSpec.model_validate(
+            {
+                "width": 320,
+                "height": 568,
+                "fps": 30,
+                "scenes": [character_scene(), environment_scene()],
+            }
+        )
+        assert [scene.type for scene in spec.scenes] == [
+            "character_scene",
+            "environment_scene",
+        ]

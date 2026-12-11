@@ -47,6 +47,9 @@ jobs:
       - name: Type-check Remotion
         working-directory: remotion
         run: npx tsc --noEmit
+      - name: Run Remotion choreography tests
+        working-directory: remotion
+        run: npm test
       - name: Validate Remotion compositions
         working-directory: remotion
         run: npx remotion compositions src/index.ts

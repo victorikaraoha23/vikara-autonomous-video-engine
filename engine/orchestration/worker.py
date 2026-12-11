@@ -25,6 +25,10 @@ from engine.database.repositories import (
 from engine.delivery.webhooks import schedule_callback
 from engine.director.director import Director, DirectorOptions
 from engine.director.providers import build_provider
+from engine.director.storyboard_check import (
+    build_storyboard_document,
+    storyboard_errors,
+)
 from engine.director.revision import (
     RepairAction,
     RevisionAttempt,
@@ -262,6 +266,20 @@ class Worker:
         else:
             plan, response = director.plan_from_script(request["script"], options)
         self._check_cancel(job.id)
+        structural_errors = storyboard_errors(plan)
+        if structural_errors:
+            raise PermanentJobError(
+                "Storyboard failed structural validation: "
+                + "; ".join(structural_errors[:5])
+            )
+        document = build_storyboard_document(
+            plan, target_seconds=options.target_seconds
+        )
+        storyboard_path = Path(job_dir(job.id)) / "storyboard.json"
+        storyboard_path.parent.mkdir(parents=True, exist_ok=True)
+        storyboard_path.write_text(
+            json.dumps(document, indent=2), encoding="utf-8"
+        )
         updated_job = self.jobs.update(
             job.id,
             spec=plan.spec.model_dump(),
@@ -279,11 +297,18 @@ class Worker:
                 "provider": response.provider,
                 "model": response.model,
                 "scene_count": len(plan.spec.scenes),
+                "storyboard_warnings": len(document["warnings"]),
                 "usage": response.usage,
             },
         )
         self.stages.mark_completed(job.id, "direct")
-        self._render_and_complete(updated_job, plan.spec)
+        self._render_and_complete(
+            updated_job,
+            plan.spec,
+            beat_roles={
+                scene_id: beat.role for beat in plan.beats for scene_id in beat.scene_ids
+            },
+        )
 
     def _prepare_assets(self, job: Job, spec: VideoSpec) -> None:
         """Resolve and validate every asset the spec needs, before rendering."""
@@ -305,12 +330,16 @@ class Worker:
             detail={"count": len(manifest["assets"])},
         )
 
-    def _prepare_audio(self, job: Job, spec: VideoSpec) -> Path | None:
+    def _prepare_audio(
+        self, job: Job, spec: VideoSpec, beat_roles: dict[str, str] | None = None
+    ) -> Path | None:
         """Produce narration, music, mix, and captions before rendering."""
         with stage_timer("audio"):
-            return self._prepare_audio_inner(job, spec)
+            return self._prepare_audio_inner(job, spec, beat_roles=beat_roles)
 
-    def _prepare_audio_inner(self, job: Job, spec: VideoSpec) -> Path | None:
+    def _prepare_audio_inner(
+        self, job: Job, spec: VideoSpec, beat_roles: dict[str, str] | None = None
+    ) -> Path | None:
         self._check_cancel(job.id)
         self.jobs.update(job.id, stage="audio")
         self.stages.upsert_started(job.id, "audio")
@@ -323,6 +352,7 @@ class Worker:
             job_dir(job.id),
             include_music=request.get("include_music", True),
             include_captions=request.get("include_captions", True),
+            beat_roles=beat_roles,
         )
         quality_profile = request.get("quality_profile", "standard")
         if quality_profile == "production":
@@ -357,11 +387,17 @@ class Worker:
             return Path(manifest["mix"]["file"])
         return None
 
-    def _render_and_complete(self, job: Job, spec: VideoSpec, qa_budget: int | None = None) -> None:
+    def _render_and_complete(
+        self,
+        job: Job,
+        spec: VideoSpec,
+        qa_budget: int | None = None,
+        beat_roles: dict[str, str] | None = None,
+    ) -> None:
         if qa_budget is None:
             qa_budget = self.settings.qa_max_creative_revisions
         self._prepare_assets(job, spec)
-        audio_path = self._prepare_audio(job, spec)
+        audio_path = self._prepare_audio(job, spec, beat_roles=beat_roles)
         self.jobs.update(job.id, stage="render")
         self.stages.upsert_started(job.id, "render")
         profile = normalise_profile(
@@ -383,14 +419,28 @@ class Worker:
             )
         self._check_cancel(job.id)
         self.stages.mark_completed(job.id, "render", output_file=result["output_file"])
-        self._finish_with_qa(job, spec, result, qa_budget)
+        self._finish_with_qa(job, spec, result, qa_budget, beat_roles=beat_roles)
 
-    def _finish_with_qa(self, job: Job, spec: VideoSpec, result: dict, qa_budget: int) -> None:
+    def _finish_with_qa(
+        self,
+        job: Job,
+        spec: VideoSpec,
+        result: dict,
+        qa_budget: int,
+        beat_roles: dict[str, str] | None = None,
+    ) -> None:
         """Run QA on the rendered output; may trigger one bounded revision."""
         with stage_timer("qa"):
-            self._finish_with_qa_inner(job, spec, result, qa_budget)
+            self._finish_with_qa_inner(job, spec, result, qa_budget, beat_roles=beat_roles)
 
-    def _finish_with_qa_inner(self, job: Job, spec: VideoSpec, result: dict, qa_budget: int) -> None:
+    def _finish_with_qa_inner(
+        self,
+        job: Job,
+        spec: VideoSpec,
+        result: dict,
+        qa_budget: int,
+        beat_roles: dict[str, str] | None = None,
+    ) -> None:
         self._check_cancel(job.id)
         self.jobs.update(job.id, stage="qa")
         self.stages.upsert_started(job.id, "qa")
@@ -534,7 +584,9 @@ class Worker:
                         }},
                     )
                     METRICS.observe_qa("revised", scorecard.overall if scorecard else None)
-                    self._render_and_complete(job, repaired_spec, qa_budget=qa_budget - 1)
+                    self._render_and_complete(
+                        job, repaired_spec, qa_budget=qa_budget - 1, beat_roles=beat_roles
+                    )
                     return
             else:
                 director = Director(
@@ -560,7 +612,16 @@ class Worker:
                     extra={"extra": {"job_id": job.id, "findings": len(findings)}},
                 )
                 METRICS.observe_qa("revised", scorecard.overall if scorecard else None)
-                self._render_and_complete(job, plan.spec, qa_budget=qa_budget - 1)
+                self._render_and_complete(
+                    job,
+                    plan.spec,
+                    qa_budget=qa_budget - 1,
+                    beat_roles={
+                        scene_id: beat.role
+                        for beat in plan.beats
+                        for scene_id in beat.scene_ids
+                    },
+                )
                 return
 
         self.stages.mark_completed(job.id, "qa", output_file=str(technical_path))
