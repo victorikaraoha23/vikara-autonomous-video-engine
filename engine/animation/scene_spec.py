@@ -13,6 +13,7 @@ from engine.animation.families import (
     KineticTypeScene,
     ProcessFlowScene,
     QuoteInsightScene,
+    SceneStoryMetadata,
 )
 
 SUPPORTED_FPS = {24, 25, 30, 60}
@@ -40,7 +41,7 @@ BLENDER_BACKGROUND_ROLES = Literal[
 ]
 
 
-class TypographyScene(BaseModel):
+class TypographyScene(SceneStoryMetadata):
     """2D animated text scene rendered with Remotion."""
 
     type: Literal["remotion_typography"] = "remotion_typography"
@@ -88,7 +89,7 @@ class BlenderRenderSettings(BaseModel):
     samples: int = Field(default=32, ge=1, le=4096)
 
 
-class BlenderScene(BaseModel):
+class BlenderScene(SceneStoryMetadata):
     """3D scene built from trusted templates and the active brand palette."""
 
     type: Literal["blender_3d"] = "blender_3d"

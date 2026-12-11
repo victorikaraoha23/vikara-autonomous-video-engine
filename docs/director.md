@@ -12,9 +12,13 @@ The system prompt runs a three-stage pipeline, not a slide generator:
 
 1. **Understand** — `ContentUnderstanding`: subject, thesis, audience,
    1-5 takeaways, 2-8 emotional-arc beats, 0-5 claims worth fact-checking.
-2. **Design the arc** — `NarrativeStructure` (hook / context / development /
-   key_insight / resolution / cta) and `NarrativeBeat`s binding story roles
-   to scene ids.
+2. **Design the arc** — `NarrativeStructure` and `NarrativeBeat`s binding
+   story roles to scene ids. Beat roles come from a fixed vocabulary:
+   `hook, curiosity, context, conflict, escalation, revelation, explanation,
+   reflection, resolution, cta` — the director uses the beats the story
+   actually has. Every scene id must be covered by exactly one beat; plans
+   using the legacy `development` / `key_insight` roles keep validating with
+   incomplete coverage downgraded to a warning.
 3. **Choose treatment per beat** — pick a scene family for each narrative
    function. The prompt explicitly forbids mapping sentences onto title
    cards and includes the complete per-family JSON contract
@@ -23,7 +27,39 @@ The system prompt runs a three-stage pipeline, not a slide generator:
 
 Storyboard composition rule: no three or more consecutive scenes of the same
 motion-graphics family (legacy `remotion_typography` sequences are exempt so
-stored plans keep validating).
+stored plans keep validating), and no five consecutive scenes with the same
+`shot_type`.
+
+## Shot plans and narration binding
+
+Every scene carries optional-but-director-required storytelling metadata
+(additive fields, so stored specs keep validating):
+
+- `shot` — the shot plan: `shot_type` (establishing / wide / medium /
+  close_up / insert / abstract), `camera_movement` (static / push_in /
+  pull_back / pan_left / pan_right / tilt_up / tilt_down / drift), framing,
+  subject, subject action, environment, environment action, background
+  action, `lighting_direction`, `color_treatment` — all constrained
+  vocabulary — and a required `intent`: the visual concept the shot
+  communicates. Camera movement must reinforce meaning (push in for
+  realisations, pull back to reveal context, hold static for weight).
+- `narration` — the exact narration text the scene covers. Bindings across
+  all scenes, in order, must reconstruct `narration_script` word for word:
+  no omissions, overlaps, or reordering. A plan with no bindings at all is
+  still valid (audio is then allocated by scene-duration weighting).
+- `fallback_family` (blender_3d scenes only) — the 2D family to use if the
+  3D scene cannot render.
+
+## Structural storyboard gate
+
+`engine/director/storyboard_check.py` enforces story-level rules during plan
+validation (so the bounded repair loop can fix them before any asset is
+generated): beat coverage, shot-type diversity, and a narration-fit check
+(bound text estimated at 2.6 words/second must fit the scene even at the
+1.35x tempo ceiling). After validation the worker writes an inspectable
+`storyboard.json` beside the job — the shot list joined with beats,
+narration bindings, rendering backends, and any warnings — before the
+assets stage starts.
 
 ## Brand and tokens
 

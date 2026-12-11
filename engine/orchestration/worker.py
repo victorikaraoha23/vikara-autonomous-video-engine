@@ -25,6 +25,10 @@ from engine.database.repositories import (
 from engine.delivery.webhooks import schedule_callback
 from engine.director.director import Director, DirectorOptions
 from engine.director.providers import build_provider
+from engine.director.storyboard_check import (
+    build_storyboard_document,
+    storyboard_errors,
+)
 from engine.director.revision import (
     RepairAction,
     RevisionAttempt,
@@ -262,6 +266,20 @@ class Worker:
         else:
             plan, response = director.plan_from_script(request["script"], options)
         self._check_cancel(job.id)
+        structural_errors = storyboard_errors(plan)
+        if structural_errors:
+            raise PermanentJobError(
+                "Storyboard failed structural validation: "
+                + "; ".join(structural_errors[:5])
+            )
+        document = build_storyboard_document(
+            plan, target_seconds=options.target_seconds
+        )
+        storyboard_path = Path(job_dir(job.id)) / "storyboard.json"
+        storyboard_path.parent.mkdir(parents=True, exist_ok=True)
+        storyboard_path.write_text(
+            json.dumps(document, indent=2), encoding="utf-8"
+        )
         updated_job = self.jobs.update(
             job.id,
             spec=plan.spec.model_dump(),
@@ -279,6 +297,7 @@ class Worker:
                 "provider": response.provider,
                 "model": response.model,
                 "scene_count": len(plan.spec.scenes),
+                "storyboard_warnings": len(document["warnings"]),
                 "usage": response.usage,
             },
         )

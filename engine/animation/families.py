@@ -11,14 +11,86 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 TRANSITION_NAMES = Literal[
     "cut", "directional_wipe", "mask_reveal", "scale_blend", "light_sweep"
 ]
 
+SHOT_TYPES = Literal[
+    "establishing", "wide", "medium", "close_up", "insert", "abstract"
+]
+CAMERA_MOVEMENTS = Literal[
+    "static", "push_in", "pull_back", "pan_left", "pan_right",
+    "tilt_up", "tilt_down", "drift",
+]
+LIGHTING_DIRECTIONS = Literal[
+    "front", "side", "back_light", "top", "under", "ambient"
+]
+COLOR_TREATMENTS = Literal[
+    "neutral", "warm_accent", "cold_accent", "high_contrast", "muted",
+    "signature_accent",
+]
+FALLBACK_FAMILY_NAMES = Literal[
+    "cinematic_hook", "kinetic_type", "concept_diagram", "process_flow",
+    "comparison", "quote_insight", "atmospheric_metaphor", "infographic",
+]
 
-class SceneFamilyBase(BaseModel):
+
+class ShotPlan(BaseModel):
+    """Director's shot intent for one scene: what the shot shows and why.
+
+    The visual concept (`intent`) is required; every other field defaults so
+    the plan can be as specific as the story needs without blocking simple
+    scenes. All values are constrained vocabulary — never raw styling.
+    """
+
+    shot_type: SHOT_TYPES = "medium"
+    camera_movement: CAMERA_MOVEMENTS = "static"
+    framing: str = Field(default="", max_length=200)
+    subject: str = Field(default="", max_length=200)
+    subject_action: str = Field(default="", max_length=200)
+    environment: str = Field(default="", max_length=200)
+    environment_action: str = Field(default="", max_length=200)
+    background_action: str = Field(default="", max_length=200)
+    lighting_direction: LIGHTING_DIRECTIONS = "ambient"
+    color_treatment: COLOR_TREATMENTS = "neutral"
+    intent: str = Field(min_length=3, max_length=300)
+
+
+class SceneStoryMetadata(BaseModel):
+    """Optional storytelling metadata shared by every scene type.
+
+    All fields are optional and default to None so stored specs and direct
+    VideoSpec submissions keep validating unchanged. `narration` binds the
+    exact narration text this scene covers; `shot` carries the shot plan;
+    `fallback_family` names the 2D family to use if a Blender scene cannot
+    render.
+    """
+
+    narration: str | None = Field(default=None, max_length=2000)
+    shot: ShotPlan | None = None
+    fallback_family: FALLBACK_FAMILY_NAMES | None = None
+
+    @field_validator("narration")
+    @classmethod
+    def narration_not_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("narration binding must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def check_fallback(self) -> "SceneStoryMetadata":
+        own_type = getattr(self, "type", None)
+        if self.fallback_family is not None and own_type != "blender_3d":
+            raise ValueError(
+                "fallback_family applies only to blender_3d scenes; "
+                "2D families always render"
+            )
+        return self
+
+
+class SceneFamilyBase(SceneStoryMetadata):
     scene_id: str = Field(pattern=r"^scene_[0-9a-zA-Z_]{1,63}$")
     duration_seconds: float = Field(gt=0, le=60.0)
     transition_in: TRANSITION_NAMES = "cut"

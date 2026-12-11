@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from engine.animation.families import REMOTION_FAMILY_TYPES
 from engine.animation.scene_spec import VideoSpec
+from engine.director.storyboard_check import storyboard_errors
 from engine.director.understanding import ContentUnderstanding, NarrativeBeat, NarrativeStructure
 
 
@@ -45,6 +46,34 @@ class ProductionPlan(BaseModel):
     content_understanding: ContentUnderstanding | None = None
     narrative: NarrativeStructure | None = None
     beats: list[NarrativeBeat] = Field(default_factory=list, max_length=12)
+
+    @model_validator(mode="after")
+    def check_narration_binding(self) -> ProductionPlan:
+        bindings = [scene.narration for scene in self.spec.scenes]
+        if not any(binding is not None for binding in bindings):
+            return self
+        missing = [
+            scene.scene_id
+            for scene, binding in zip(self.spec.scenes, bindings)
+            if binding is None
+        ]
+        if missing:
+            raise ValueError(
+                "narration must be bound to every scene or none; "
+                f"unbound scenes: {missing[:5]}"
+            )
+
+        def norm(value: str) -> str:
+            return " ".join(value.lower().split())
+
+        bound = norm(" ".join(binding.strip() for binding in bindings))
+        script = norm(self.narration_script)
+        if bound != script:
+            raise ValueError(
+                "scene narration bindings must reconstruct narration_script "
+                "exactly: same sentences, same order, no omissions or overlaps"
+            )
+        return self
 
     @model_validator(mode="after")
     def check_storyboard_composition(self) -> ProductionPlan:
@@ -89,12 +118,21 @@ def extract_json(text: str) -> dict[str, Any]:
 
 
 def validate_plan(raw: dict[str, Any]) -> ProductionPlan:
-    """Validate raw model JSON into a ProductionPlan, collecting readable errors."""
+    """Validate raw model JSON into a ProductionPlan, collecting readable errors.
+
+    Beyond schema validation, structural storyboard rules (beat coverage,
+    shot diversity, narration fit) are enforced here so the director's
+    bounded repair loop can correct them before any asset is generated.
+    """
     try:
-        return ProductionPlan.model_validate(raw)
+        plan = ProductionPlan.model_validate(raw)
     except ValidationError as exc:
         errors = [
             f"{'.'.join(str(part) for part in error['loc']) or 'root'}: {error['msg']}"
             for error in exc.errors()
         ]
         raise StoryboardValidationError(errors) from exc
+    structural = storyboard_errors(plan)
+    if structural:
+        raise StoryboardValidationError(structural)
+    return plan

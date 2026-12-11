@@ -21,7 +21,23 @@ FAMILY_CONTRACT = """\
 - atmospheric_metaphor: {"type": "atmospheric_metaphor", "label": "<=120 chars", "motif": "waves" | "orbit" | "particles" | "light_rays" | "geometric" | "network"} ("network" = animated neural connections: use for thinking, memory, attention, or any mind metaphor)
 - infographic: {"type": "infographic", "headline": "optional <=120", "metrics": [{"label": "<=40", "value": "<=12", "detail": "optional <=90"}]} (1-4 metrics)
 Every 2D scene also needs: "scene_id" (scene_001, ... sequential), "duration_seconds" (0-60), "transition_in" and "transition_out" (one of "cut", "directional_wipe", "mask_reveal", "scale_blend", "light_sweep").
-Do not place the same 2D family three or more times in a row; vary treatments on purpose.
+
+Shot plan (required for every scene; communicate the story through the shot, not through text):
+"shot": {"shot_type": "establishing" | "wide" | "medium" | "close_up" | "insert" | "abstract",
+         "camera_movement": "static" | "push_in" | "pull_back" | "pan_left" | "pan_right" | "tilt_up" | "tilt_down" | "drift",
+         "framing": "<=200 chars, how the subject fills the frame",
+         "subject": "<=200 chars, what the shot is about",
+         "subject_action": "<=200 chars, what the subject does",
+         "environment": "<=200 chars, where the shot takes place",
+         "environment_action": "<=200 chars, how the environment changes",
+         "background_action": "<=200 chars, what happens behind the subject",
+         "lighting_direction": "front" | "side" | "back_light" | "top" | "under" | "ambient",
+         "color_treatment": "neutral" | "warm_accent" | "cold_accent" | "high_contrast" | "muted" | "signature_accent",
+         "intent": "3-300 chars, the visual concept: what this shot communicates about the story"}
+
+Narration binding (required for every scene): "narration" holds the EXACT sentence(s) from narration_script this scene covers. The bindings across all scenes, in scene order, must reconstruct narration_script word for word: no omitted text, no overlaps, no reordered sentences.
+
+Do not place the same 2D family three or more times in a row, and do not use the same shot_type five or more times in a row; vary treatments on purpose. Movement must reinforce meaning: push in for realisations, pull back to reveal context, hold static for weight.
 Visual balance rules:
 - Use kinetic_type at most once per storyboard; it is a punctuation beat, not a
   default. Text-only scenes are forbidden otherwise.
@@ -50,8 +66,8 @@ UNDERSTANDING_CONTRACT = """\
   "cta": "optional call to action, <=200"
 },
 "beats": [
-  {"role": "hook" | "context" | "development" | "key_insight" | "resolution" | "cta",
-   "scene_ids": ["scene ids carrying this beat"], "purpose": "what this beat achieves, <=300"}
+  {"role": "hook" | "curiosity" | "context" | "conflict" | "escalation" | "revelation" | "explanation" | "reflection" | "resolution" | "cta",
+   "scene_ids": ["every scene id must be covered by exactly one beat"], "purpose": "what this beat achieves, <=300"}
 ],"""
 
 
@@ -104,6 +120,7 @@ Return ONLY one JSON object, no prose and no markdown fences, with exactly this 
           "start_distance": <float, >0 and <=100>,
           "end_distance": <float, >0 and <=100>
         },
+        "fallback_family": "cinematic_hook" | "concept_diagram" | "process_flow" | "comparison" | "quote_insight" | "atmospheric_metaphor" | "infographic" (2D family used if this 3D scene cannot render),
         "lighting": {
           "preset": "studio_soft" | "cinematic_dark" | "bright_ambient",
           "key_light_energy": <float, >0 and <=100000>
@@ -125,7 +142,11 @@ Hard constraints:
 - scene_id must match scene_001, scene_002, ... sequentially and uniquely.
 - width and height must be EVEN integers between 64 and 4096.
 - fps must be exactly one of 24, 25, 30, 60.
-- 1 to 12 scenes total; sum of duration_seconds should match the target length.
+- 1 to 24 scenes total; sum of duration_seconds should match the target length.
+- Every scene needs a "shot" plan and a "narration" binding; the bindings must
+  reconstruct narration_script exactly, in order.
+- beat roles come from the fixed vocabulary; every scene id must appear in
+  exactly one beat.
 - Each blender_3d scene needs 1 to 10 objects. Use only semantic background_role and color_role values from the Loop Lore palette; never emit raw hex colors.
 - dolly_in requires end_distance < start_distance; orbit requires them equal.
 - Choose scene families by narrative function: hooks -> cinematic_hook; important
@@ -133,7 +154,7 @@ Hard constraints:
   cycles -> process_flow; contrasts -> comparison; discoveries -> quote_insight;
   abstract feelings -> atmospheric_metaphor (use the network motif for thinking,
   memory, and attention); data -> infographic; floating
-  cinematic objects -> blender_3d. Within Blender, use thought_loop for repetitive thinking, neural_network for memory or attention connections, maze for uncertainty or mental dead ends, and time_perception for subjective time. Never map script sentences onto plain title
+  cinematic objects -> blender_3d (always give it a fallback_family). Within Blender, use thought_loop for repetitive thinking, neural_network for memory or attention connections, maze for uncertainty or mental dead ends, and time_perception for subjective time. Never map script sentences onto plain title
   cards; every scene must visualise its idea.
 - content_understanding, narrative, and beats are required and must reflect the
   actual content, not generic filler."""
@@ -160,9 +181,11 @@ system executes. You never invent scene types, fields, or code; you fill the
 given JSON contract exactly.
 
 Work like a creative director: first understand the content (subject, thesis,
-audience, takeaways), then design the narrative arc (hook, context,
-development, key insight, resolution), then choose the visual treatment for
-each beat. Every scene must explain or advance the story; prefer diagrams and
+audience, takeaways), then design the narrative arc using the beat vocabulary
+(hook, curiosity, context, conflict, escalation, revelation, explanation,
+reflection, resolution, cta — use the beats the story actually has), then
+plan each shot (shot_type, camera movement, subject, environment, action,
+intent) and bind it to its exact narration sentence. Every scene must explain or advance the story; prefer diagrams and
 purposeful motion over plain text cards. Prefer simple, reliable scenes over
 ambitious ones you cannot fully specify. Never invent statistics, study results, clinical diagnoses, named research findings, or numerical claims. If a factual claim has no supplied source, use cautious non-numeric language and include it in claims_to_verify for later source review; do not present it as verified."""
 

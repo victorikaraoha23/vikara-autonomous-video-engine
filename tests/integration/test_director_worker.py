@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 import engine.orchestration.worker as worker_module
@@ -8,9 +11,9 @@ from engine.database.session import create_all, get_engine
 from engine.director.providers import ProviderError
 from engine.orchestration.worker import Worker
 from engine.rendering.blender_renderer import blender_available
-from engine.rendering.remotion_renderer import remotion_project_dir
+from engine.rendering.remotion_renderer import job_dir, remotion_project_dir
 from tests.conftest import reset_database
-from tests.helpers import FakeProvider, plan_text
+from tests.helpers import FakeProvider, plan_text, valid_plan
 
 REMOTION_INSTALLED = (remotion_project_dir() / "node_modules" / ".bin" / "remotion").exists()
 BLENDER_READY = blender_available()
@@ -82,6 +85,26 @@ def test_invalid_storyboard_fails_without_provider_recall(worker: Worker, monkey
     assert len(provider.calls) == 2
 
 
+def test_structural_storyboard_violation_fails_before_assets(worker, monkeypatch):
+    repo = JobRepository()
+    repo.create(worker_module.Job(**_brief_job("job_badbeats")))
+    plan = valid_plan()
+    plan["beats"] = [
+        {"role": "hook", "scene_ids": ["scene_001"], "purpose": "Grab attention fast."}
+    ]
+    provider = FakeProvider([json.dumps(plan), json.dumps(plan)])
+    monkeypatch.setattr(worker_module, "build_provider", lambda settings: provider)
+    claimed = repo.claim_next_queued(worker.worker_id)
+    worker.process_job(claimed.id)
+    finished = repo.get(claimed.id)
+    assert finished.status == "failed"
+    assert finished.attempts == 1
+    assert "scene_002" in finished.error
+    assert not (Path(job_dir("job_badbeats")) / "assets").exists()
+    assert not (Path(job_dir("job_badbeats")) / "storyboard.json").exists()
+    assert len(provider.calls) == 2
+
+
 @needs_renderers
 def test_directed_brief_job_renders(worker: Worker, monkeypatch):
     repo = JobRepository()
@@ -104,6 +127,12 @@ def test_directed_brief_job_renders(worker: Worker, monkeypatch):
     }
     events = [event.event for event in repo.get_events(claimed.id)]
     assert "storyboard_validated" in events
+    storyboard_path = Path(job_dir("job_render_directed")) / "storyboard.json"
+    assert storyboard_path.exists()
+    document = json.loads(storyboard_path.read_text(encoding="utf-8"))
+    assert document["valid"] is True
+    assert document["scene_count"] == 2
+    assert document["scenes"][1]["rendering_backend"] == "blender"
 
 
 @needs_renderers
