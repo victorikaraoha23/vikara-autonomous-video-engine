@@ -2,7 +2,7 @@
   "title": "Why Your Brain Makes You Overthink Everything",
   "brief": "A 71-second Loop Lore pilot that explains overthinking as a rehearsal loop, not a solution strategy. The story moves from a 2 a.m. relatable moment into the mechanics of rumination, then resolves with attention as the exit.",
   "audience": "Viewers interested in psychology and everyday cognitive experience",
-  "narration_script": "Your brain is not broken. It is just doing its job too well. It is 2 a.m. The day is over, but your mind starts replaying every conversation you had. Psychologists call this loop rumination. The brain treats every open question like a threat that must be solved tonight. So it imagines outcomes. Then outcomes of outcomes. The maze grows with every step. Here is the twist: the loop is not solving anything. It is just rehearsal. Uncertainty goes in, simulation comes out. Each pass feels productive, but nothing new ever enters. The way out is not more thinking. It is noticing that you are inside the loop. Name the loop, and it loosens. Attention is the exit door. Follow Loop Lore, and decode one mental pattern at a time.",
+  "narration_script": "Your brain is not broken. It is just doing its job too well. It is 2 a.m. The day is over, but your mind starts replaying every conversation you had. Psychologists call this rumination: a loop where thought feeds on itself. The brain treats every open question like a threat that must be solved tonight. So it imagines outcomes. Then outcomes of outcomes. The maze grows with every step. Here is the twist: the loop is not solving anything. It is just rehearsal. Uncertainty goes in, simulation comes out. Each pass feels productive, but nothing new ever enters. The way out is not more thinking. It is noticing that you are inside the loop. Name the loop, and it loosens. Attention is the exit door. Follow Loop Lore, and decode one mental pattern at a time.",
   "content_understanding": {
     "subject": "Why the brain overthinks and how rumination sustains itself",
     "thesis": "Overthinking is a rehearsal loop that feels productive while producing nothing; noticing the loop is the way out",
@@ -188,7 +188,7 @@
       {
         "type": "environment_scene",
         "scene_id": "scene_003",
-        "duration_seconds": 7.0,
+        "duration_seconds": 8.0,
         "transition_in": "cut",
         "transition_out": "directional_wipe",
         "label": "rumination",
@@ -197,7 +197,7 @@
           "motion": "receding",
           "intensity": 0.6
         },
-        "narration": "Psychologists call this loop rumination.",
+        "narration": "Psychologists call this rumination: a loop where thought feeds on itself.",
         "shot": {
           "shot_type": "wide",
           "camera_movement": "pan_right",
@@ -281,7 +281,7 @@
       {
         "type": "blender_3d",
         "scene_id": "scene_006",
-        "duration_seconds": 8.0,
+        "duration_seconds": 7.5,
         "transition_in": "scale_blend",
         "transition_out": "light_sweep",
         "template": "thought_loop",
@@ -383,7 +383,7 @@
       {
         "type": "concept_diagram",
         "scene_id": "scene_007",
-        "duration_seconds": 8.0,
+        "duration_seconds": 7.5,
         "transition_in": "light_sweep",
         "transition_out": "cut",
         "title": "The rumination loop",
