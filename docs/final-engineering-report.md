@@ -1,6 +1,6 @@
 # Final Engineering Report — Master Directive (Production-Grade Engine Upgrade)
 
-**Repo:** victorikaraoha23/vikara-autonomous-video-engine · **Branch merged:** `update-dev` via PR #12 · **Report covers directive work PR #12 plus the pre-existing production-encode work (PR #11) and the owner's production-readiness pass (PR #13).**
+**Repo:** victorikaraoha23/vikara-autonomous-video-engine · **Branch merged:** `update-dev` via PR #12 · **Report covers directive work PR #12 plus the pre-existing production-encode work (PR #11), the owner's production-readiness pass (PR #13), and the post-directive update rounds in §27 (PRs #15–#19).**
 
 **Status legend used throughout:**
 
@@ -16,7 +16,7 @@
 
 The engine was upgraded from a working but creatively shallow pipeline (one real scene family, hard-coded styling, slideshow-style director output, QA that never looked at frames) into a brand-governed, self-inspecting production system. A versioned Loop Lore brand system now constrains every visual decision; eight validated motion-graphics scene families replaced title-card slideshows; the AI director plans in three stages (understand → narrative arc → per-beat treatment); creative QA reviews real rendered frames and accepts via a deterministic scorecard; rejections trigger a triaged revision system that repairs scenes in place with a full audit trail; observability exposes stage/LLM/render/QA metrics; Remotion bundling is cached and render profiles trade speed for quality. The whole system was proven end-to-end by a reference showcase: two Loop Lore topics rendered at 1080×1920 through the full pipeline with technical QA passing.
 
-**Result: 338 tests passing at directive completion (366 after the owner's PR #13), zero failures, honest gaps documented in §23–24.**
+**Result: 338 tests passing at directive completion (366 after the owner's PR #13), zero failures, honest gaps documented in §23–24. Post-directive rounds (§27, PRs #15–#19) closed the narration gap, added storytelling contracts, and remediated the review findings — 530 tests passing.**
 
 ## 2. Initial architecture audit
 
@@ -79,6 +79,8 @@ Asset planning, validation, dedup, and provenance were already solid from earlie
 
 Under the directive: 🟠 Partially — sound identity designed in the brand (6 sound events, music/mix tokens) but **no renderer consumes sound tokens yet**; showcase renders are silent because 🚫 no narration/TTS provider exists in this environment. Narration, music, ducked mix, and captions machinery is pre-existing (Phase 7) and provider-gated. Owner's PR #13 added procedural SFX (`engine/audio/sfx.py`), narration gating, silent-job preservation, and EBU R128 loudness measurement. Those are ✅ in their CI; not exercised with real audio in this sandbox.
 
+**Post-directive (§27): ✅ resolved the narration gap.** PR #15 added a free neural TTS provider (`EdgeNarration` via edge-tts, no API key) and the showcase pipeline now runs the full audio stage (narration + music + SFX + captions muxed into the MP4); PR #16 added six narration tone presets and pitch-preserving scene-slot sync (ffmpeg `atempo`, bounded 1.35×); PR #19 hardened sync (source-take preservation, cache invalidation, loud failure on overruns).
+
 ## 12. Rendering improvements
 
 - **Bundle reuse** (audit M1 fixed): Remotion project bundled once per source-state content digest, reused across scene renders; stale bundles pruned; automatic fallback to entry-point rendering; a real staging-path bug found via the showcase was fixed (absolute paths).
@@ -112,18 +114,19 @@ Most security hardening predates the directive (PR #9/#10: SSRF-validated signed
 
 ## 17. Dependencies added, removed or upgraded
 
-**None added, removed, or upgraded by the directive work.** All new capability uses the existing stack (Pydantic v2, httpx, static_ffmpeg, Remotion 4). Fonts are bundled assets, not dependencies. (PR #13 added one worker requirement for loudness measurement — owner's change.)
+**None added, removed, or upgraded by the directive work.** All new capability uses the existing stack (Pydantic v2, httpx, static_ffmpeg, Remotion 4). Fonts are bundled assets, not dependencies. (PR #13 added one worker requirement for loudness measurement — owner's change.) Post-directive, PR #15 added **edge-tts** to `requirements-worker.txt` / `requirements-dev.txt` (free neural TTS, no API key).
 
 ## 18. Tests executed and exact results
 
 - **At directive completion (main `67dd01d`, PR #12):** `python -m pytest -ra` → **338 passed, 0 failed, 8 skipped** (junitxml-verified).
 - **After owner's PR #13 (main `7f60457`):** **366 passed, 0 failed, 12 skipped** (junitxml-verified in this environment).
+- **Post-directive rounds (§27):** 379 passed after PR #15 (speech + visual upgrade); 398 after PR #16 (tone presets + sync); 422 after PR #17 (storytelling contracts, incl. 44 new storyboard-gate tests); **530 passed, 13 skipped** after PR #19 (remediation), with `tsc --noEmit` clean and vitest **27–30 passed** on the Remotion side.
 - Plus per-phase verification: `npx tsc --noEmit` clean; `remotion compositions` lists both compositions; every family smoke-rendered; contact sheets visually inspected.
 - CI (owner's repo): ruff `--select F821`, pytest with Blender+ffmpeg+Chromium installed, tsc, composition validation, docker image builds.
 
 ## 19. Tests skipped and reasons
 
-- **8 skips at directive completion / 12 after PR #13**: all Blender-gated (`blender_available()` gate) — the sandbox has no Blender binary; the same tests run in the owner's CI where Blender is installed via apt (PR #13 also installed the required EGL/X11 runtime libraries there). No other skips.
+- **8 skips at directive completion / 12 after PR #13 / 13 after PR #19**: all Blender-gated (`blender_available()` gate) — the sandbox has no Blender binary; the same tests run in the owner's CI where Blender is installed via apt (PR #13 also installed the required EGL/X11 runtime libraries there). No other skips.
 
 ## 20. Showcase render location
 
@@ -159,9 +162,9 @@ Render profile `standard`; bundle reused; both contact sheets visually reviewed 
 
 1. 🚫 No director/vision LLM in the sandbox: director path and creative scoring tested via fakes/validators only.
 2. 🚫 No GPU: Cycles 3D infeasible; showcase is 2D (Workbench possible but unused).
-3. 🚫 No narration/TTS provider: showcase renders are silent; audio pipeline provider-gated.
+3. ✅ **Resolved post-directive (PR #15):** edge-tts narration works locally with no API key; showcase renders now ship with narration, music, SFX, and captions. Live-provider director/vision review remains environment-gated.
 4. 🟠 Sound tokens designed but not consumed by any renderer.
-5. 🟡 Caption generation untested on real renders (no audio to caption); sidecar captions remain the mechanism.
+5. ✅ **Resolved post-directive (PRs #15–#16):** captions are generated from real fitted narration durations and muxed into the showcase MP4; scene-slot sync keeps speech inside each scene cut.
 6. In-process metrics registry is per-process — multi-worker aggregation requires scraping each worker or log shipping.
 7. Gofile hosting is best-effort permanence; library copies are the durable backup.
 
@@ -171,7 +174,7 @@ Render profile `standard`; bundle reused; both contact sheets visually reviewed 
 2. **Object storage + multi-host rendering** (pre-directive scope, documented in README): filesystem artifact store is local/Compose-only.
 3. **Modal deployment / n8n orchestration / publishing** — explicitly cancelled by the directive; out of scope.
 4. GPU worker if 3D/Cycles output is wanted at quality.
-5. Owner's PR #13 items (loudness measurement, SFX, Blender CI) merged and CI-verified but not yet exercised against real narration audio in this environment.
+5. Owner's PR #13 items (loudness measurement, SFX, Blender CI) merged and CI-verified but not yet exercised against real narration audio in this environment. Post-directive (PRs #15–#19), real narration audio **is** exercised locally via edge-tts, including loudness-enforced mixing and the 71 s pilot re-render (technical QA 14/14).
 
 ## 25. Commit hashes
 
@@ -192,11 +195,32 @@ Directive work (PR #12, all merged to main):
 
 Related: PR #11 (production encode quality) `2e4b5e3`, `c29510e`, merged `3703187`; owner's PR #13 (production readiness) merged as `7f60457`. Directive totals: **9 commits, 138 files changed, +13,581 / −975 lines.**
 
+Post-directive rounds (§27, key commits on `main`):
+
+| Round | Commits |
+|---|---|
+| PR #15 — speech + 2D visual upgrade | merge `04e409a`: edge narration, camera layer, neural motif, director rebalance, showcase audio |
+| PR #16 — tone presets + scene-sync timing | merge `c28d3da`: `engine/audio/tones.py`, `engine/audio/sync.py` (idempotent `atempo` fitting) |
+| PR #17 — storytelling contracts | merge `0526d67`: beat vocabulary, `ShotPlan`, narration binding, `storyboard_check.py`, 44 gate tests |
+| PR #19 — remediation | GSAP lifecycle `df825fa`, shot execution `5101f12`, sync hardening `c5350ed`, plan validation `e35f89a`, fallback consistency `2284fb4`, character tension `cdda36c`, silence contract `8564a78`, binding-aware allocation `da8d309`, pilot rebalance `514bd97`, pilot findings `e81884c` |
+
 ## 26. Pull request URL
 
 - **https://github.com/victorikaraoha23/vikara-autonomous-video-engine/pull/12** (merged)
 - Related: [#11](https://github.com/victorikaraoha23/vikara-autonomous-video-engine/pull/11), [#13](https://github.com/victorikaraoha23/vikara-autonomous-video-engine/pull/13)
+- Post-directive (§27): [#15](https://github.com/victorikaraoha23/vikara-autonomous-video-engine/pull/15), [#16](https://github.com/victorikaraoha23/vikara-autonomous-video-engine/pull/16), [#17](https://github.com/victorikaraoha23/vikara-autonomous-video-engine/pull/17), [#19](https://github.com/victorikaraoha23/vikara-autonomous-video-engine/pull/19) (all merged)
 
 ---
 
-**Classification summary:** Implemented and tested — brand system, scene families, component library, director contracts, QA scorecard + vision plumbing, revision system, observability, bundle reuse + profiles, showcase renders, docs. Implemented but not fully tested — live-model director behaviour, live vision review, audio paths with real narration (environment-gated). Partially implemented — sound identity rendering, asset-pipeline brand integration (owner extended), Blender creative upgrades (owner completed in CI). Not implemented — Modal/n8n/publishing (explicitly cancelled). Blocked by environment — Cycles 3D, live LLM review, narration audio.
+## 27. Post-directive update rounds (PRs #15–#19, all merged to `main`)
+
+Five follow-on rounds landed after the directive closed, taking the suite from 366 to **530 passing tests**:
+
+- **PR #15 — Speech + full 2D visual upgrade (merge `04e409a`).** `EdgeNarration` provider (edge-tts, free, no API key, OpenAI-style voice normalisation, bounded retries) wired as `narration_provider="edge"`. New Remotion camera layer (`CameraMove` seeded dolly/pan, `ParallaxLayer`, `DepthBackdrop`) and a `NeuralNetwork` atmospheric motif. Director rebalanced: kinetic_type capped at once per storyboard, visual-storytelling families preferred, plain text cards forbidden, back-to-back scenes must differ in family AND motif. Showcase now renders the full audio stage (narration + procedural music + SFX + captions) and muxes the mix into the MP4; technical QA requires audio. 379 tests passing.
+- **PR #16 — Narration tone presets and scene-sync timing (merge `c28d3da`).** Six narration tone presets (`engine/audio/tones.py`) bundling verified edge-tts voices with pace multipliers, selectable per video or per render. `engine/audio/sync.py` fits every voiced segment into its scene slot with pitch-preserving `atempo` (bounded 1.35×), idempotent across retries via sidecar markers, with a small lead-in after each cut; captions timed from fitted durations; audio manifest records tone, delivery voice, and per-segment sync metadata. 398 tests passing.
+- **PR #17 — Stage B storytelling contracts (merge `0526d67`).** Enum-validated beat vocabulary (10 canonical roles, legacy roles still validate); per-scene `ShotPlan` (shot type, camera movement, framing, subject/environment/background actions, lighting, color treatment, required intent); narration bindings that must reconstruct the script word-for-word in order; `fallback_family` for blender_3d scenes; structural storyboard gate inside `validate_plan` (beat coverage, shot-type diversity, narration fit at the tempo ceiling); worker writes `storyboard.json` before assets; director scene budget raised to 1–24 for 60–90 s pilots. 44 new gate tests; 422 tests passing.
+- **PR #19 — Engine remediation (merge `0d11ad0`).** GSAP timelines build after refs mount, seek from the Remotion frame, and are killed on cleanup (mounted jsdom tests). Validated shot-plan execution contract (`shot_execution.py`, `shotPlan.ts`, `lighting.tsx`) translates the shot vocabulary into real renderer behavior — unsupported instructions surface errors/warnings and no AI-generated CSS/JSX reaches the renderer. Narration sync hardened: source takes preserved with hashes, cached fits invalidated on timing changes, double-fitting prevented, overruns fail permanently instead of silently overrunning. New production plans require complete beats, unique ids, full coverage, shot plans with intent, and valid bindings; legacy plans keep validating unchanged. Fallback family registry aligned with fallback scene types; all archetypes get contact shadows and `hesitating` gets tension; explicit empty `audio_events` means intentional silence; `allocate_segments` honors per-scene narration bindings; pilot scene 3 rebalanced (take 9.77 s could not fit its 7.0 s slot within the ceiling — now 8.0 s, total still 71 s). **530 tests passing, 13 skipped**; `tsc --noEmit` clean; vitest 27 passed; pilot re-render 71.00 s 1080×1920 with technical QA **14/14** (peak −2.2 dBFS, −16.0 LUFS, no black/frozen frames) and 24 sampled frames + contact sheet inspected. Known limitations recorded in `docs/pilot.md`.
+
+---
+
+**Classification summary:** Implemented and tested — brand system, scene families, component library, director contracts, QA scorecard + vision plumbing, revision system, observability, bundle reuse + profiles, showcase renders, docs; post-directive (§27): edge-tts narration with tone presets and scene-slot sync, storytelling contracts (beats, shot plans, narration binding, storyboard gate), remediation hardening, pilot re-render with technical QA 14/14. Implemented but not fully tested — live-model director behaviour, live vision review. Partially implemented — sound identity rendering, asset-pipeline brand integration (owner extended), Blender creative upgrades (owner completed in CI). Not implemented — Modal/n8n/publishing (explicitly cancelled). Blocked by environment — Cycles 3D, live LLM review.
