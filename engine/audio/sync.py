@@ -23,6 +23,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from engine.animation.scene_spec import VideoSpec
 from engine.rendering.ffmpeg import _tool_paths, probe_audio
 
 logger = logging.getLogger(__name__)
@@ -243,12 +244,12 @@ RETIME_EPSILON_SECONDS = 0.1
 
 
 def retime_spec_to_narration(
-    spec: "VideoSpec",
+    spec: VideoSpec,
     narration_dir: Path,
     *,
     tail_breath_seconds: float = SCENE_TAIL_BREATH_SECONDS,
     min_scene_seconds: float = MIN_RETIMED_SCENE_SECONDS,
-) -> "VideoSpec | None":
+) -> VideoSpec | None:
     """Shrink scenes to their narration so scenes cut right after speech.
 
     Dead air between the end of a scene's narration and the next scene's cut
@@ -259,8 +260,6 @@ def retime_spec_to_narration(
 
     Returns a new VideoSpec, or None when every scene already fits its narration.
     """
-    from engine.animation.scene_spec import VideoSpec as _VideoSpec
-
     dumped = spec.model_dump()
     changed = False
     for scene in dumped["scenes"]:
@@ -287,4 +286,4 @@ def retime_spec_to_narration(
         changed = True
     if not changed:
         return None
-    return _VideoSpec.model_validate(dumped)
+    return VideoSpec.model_validate(dumped)
