@@ -129,6 +129,8 @@ def composition_for(scene: Scene) -> str:
     """Map a validated scene to its Remotion composition id."""
     if isinstance(scene, TypographyScene):
         return "SceneClip"
+    if getattr(scene, "type", None) == "documentary_vignette":
+        return "DocumentaryScene"
     if scene.type in REMOTION_FAMILY_TYPES:
         return "FamilyScene"
     raise ValueError(f"Scene {scene.scene_id} is not a Remotion scene")

@@ -20,9 +20,9 @@ export type CharacterAction =
 
 const DEG = Math.PI / 180;
 
-type Pt = { x: number; y: number };
+export type Pt = { x: number; y: number };
 
-function limb(
+export function limb(
   x: number,
   y: number,
   length: number,
@@ -32,7 +32,7 @@ function limb(
   return [x + Math.sin(a) * length, y + Math.cos(a) * length];
 }
 
-function rotate(p: Pt, deg: number): Pt {
+export function rotate(p: Pt, deg: number): Pt {
   const a = deg * DEG;
   return {
     x: p.x * Math.cos(a) - p.y * Math.sin(a),
@@ -40,7 +40,7 @@ function rotate(p: Pt, deg: number): Pt {
   };
 }
 
-function ctrl(a: Pt, joint: Pt, b: Pt): Pt {
+export function ctrl(a: Pt, joint: Pt, b: Pt): Pt {
   const mx = (a.x + b.x) / 2;
   const my = (a.y + b.y) / 2;
   return { x: mx + (joint.x - mx) * 0.8, y: my + (joint.y - my) * 0.8 };
@@ -50,7 +50,7 @@ function r2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function quadPath(a: Pt, joint: Pt, b: Pt): string {
+export function quadPath(a: Pt, joint: Pt, b: Pt): string {
   const c = ctrl(a, joint, b);
   return `M ${r2(a.x)} ${r2(a.y)} Q ${r2(c.x)} ${r2(c.y)} ${r2(b.x)} ${r2(b.y)}`;
 }
@@ -67,7 +67,7 @@ function strokeStyle(archetype: CharacterArchetype, accent: string): string {
   return accent;
 }
 
-type StickSkeleton = {
+export type StickSkeleton = {
   groundY: number;
   hip: Pt;
   neck: Pt;
@@ -85,9 +85,9 @@ const FOREARM = 52;
 const THIGH = 68;
 const SHIN = 62;
 const HEAD_R = 27;
-const STICK_GROUND = 116;
+export const STICK_GROUND = 116;
 
-type StickOptions = {
+export type StickOptions = {
   action: CharacterAction;
   pose: CharacterPose;
   frame: number;
@@ -99,7 +99,7 @@ type StickOptions = {
   armAngles?: Partial<Record<"1" | "-1", { a1: number; a2: number }>>;
 };
 
-function stickSkeleton(opts: StickOptions): StickSkeleton {
+export function stickSkeleton(opts: StickOptions): StickSkeleton {
   const { action, pose, frame, fps, phase, progress, entrance } = opts;
   const sitting = pose === "sitting";
   const hunched = pose === "hunched";
@@ -219,7 +219,7 @@ function stickSkeleton(opts: StickOptions): StickSkeleton {
   };
 }
 
-function toWorld(s: StickSkeleton, xC: number, groundY: number, scale: number): StickSkeleton {
+export function toWorld(s: StickSkeleton, xC: number, groundY: number, scale: number): StickSkeleton {
   const map = (p: Pt): Pt => ({ x: xC + p.x * scale, y: groundY + (p.y - STICK_GROUND) * scale });
   return {
     groundY,
@@ -235,7 +235,7 @@ function toWorld(s: StickSkeleton, xC: number, groundY: number, scale: number): 
   };
 }
 
-const StickInk: React.FC<{
+export const StickInk: React.FC<{
   skeleton: StickSkeleton;
   stroke: string;
   headFill: string;
