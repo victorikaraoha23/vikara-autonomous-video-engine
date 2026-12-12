@@ -3,6 +3,7 @@ import { Composition } from "remotion";
 import { SceneClip, type SceneProps } from "./SceneClip";
 import { FamilyScene, type FamilySceneProps } from "./FamilyScene";
 import { DocumentaryScene, type DocumentarySceneProps } from "./DocumentaryScene";
+import { InkLocomotionBenchmark } from "./InkLocomotionBenchmark";
 
 const defaultSceneProps: SceneProps = {
   scene: {
@@ -103,6 +104,14 @@ export const RemotionRoot: React.FC = () => (
       height={1920}
       defaultProps={defaultFamilyProps}
       calculateMetadata={familyMetadata}
+    />
+    <Composition
+      id="InkLocomotionBenchmark"
+      component={InkLocomotionBenchmark}
+      durationInFrames={120}
+      fps={30}
+      width={1080}
+      height={1920}
     />
     <Composition
       id="DocumentaryScene"
