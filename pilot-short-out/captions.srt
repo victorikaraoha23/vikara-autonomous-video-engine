@@ -1,0 +1,47 @@
+1
+00:00:00,200 --> 00:00:02,312
+Every meeting you sat through this week?
+
+2
+00:00:03,680 --> 00:00:05,552
+Could have been an email.
+
+3
+00:00:06,700 --> 00:00:09,220
+Someone books thirty minutes to align.
+
+4
+00:00:10,200 --> 00:00:12,432
+Eleven people put their work on hold.
+
+5
+00:00:13,700 --> 00:00:15,908
+Nobody can say why they are there.
+
+6
+00:00:17,200 --> 00:00:19,312
+Forty minutes of could have been an email.
+
+7
+00:00:20,700 --> 00:00:23,628
+An agenda exists. Nobody follows it.
+
+8
+00:00:24,200 --> 00:00:26,864
+The whole meeting was one status update.
+
+9
+00:00:27,700 --> 00:00:30,580
+That update fits in three bullet points.
+
+10
+00:00:31,180 --> 00:00:33,556
+Reading it takes forty seconds.
+
+11
+00:00:34,200 --> 00:00:37,248
+Write the update. Send the update. Leave.
+
+12
+00:00:37,700 --> 00:00:39,572
+What could you have emailed this week?
