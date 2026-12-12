@@ -1,0 +1,550 @@
+{
+  "title": "Why Every Meeting Could Have Been an Email",
+  "brief": "A 40-second vertical stickman short explainer for the Loop Lore channel: the corporate-world gag that most status meetings carry no information an email could not have carried. Setup, escalation, punchline, and a closing question to the viewer.",
+  "audience": "Office workers and anyone who has sat through a meeting that should have been an email",
+  "narration_script": "Every meeting you sat through this week? Could have been an email. Someone books thirty minutes to align. Eleven people put their work on hold. Nobody can say why they are there. Forty minutes of could have been an email. An agenda exists. Nobody follows it. The whole meeting was one status update. That update fits in three bullet points. Reading it takes forty seconds. Write the update. Send the update. Leave. What could you have emailed this week?",
+  "content_understanding": {
+    "subject": "Why most status meetings carry no information an email could not carry",
+    "thesis": "A meeting that only transmits a status update costs thirty collective minutes to deliver what forty seconds of reading would deliver",
+    "audience": "Office workers and anyone who has sat through a meeting that should have been an email",
+    "takeaways": [
+      "A status meeting transmits information, it does not create it",
+      "Eleven attendees times thirty minutes is a real cost paid for forty seconds of reading",
+      "Write the update, send the update, keep the meeting"
+    ],
+    "emotional_arc": [
+      "recognition",
+      "rising absurdity",
+      "relief",
+      "resolve"
+    ],
+    "claims_to_verify": []
+  },
+  "narrative": {
+    "hook": "Every meeting you sat through this week could have been an email",
+    "context": "Someone books thirty minutes to align, and eleven people put their work on hold",
+    "development": [
+      "Nobody in the room can say why they are there",
+      "Forty minutes pass and the agenda nobody follows proves it",
+      "The entire meeting turns out to be one status update"
+    ],
+    "key_insight": "A status update that fits in three bullet points and takes forty seconds to read never needed a room",
+    "resolution": "Write the update, send the update, leave",
+    "cta": "Ask yourself what you could have emailed this week"
+  },
+  "beats": [
+    {
+      "role": "hook",
+      "scene_ids": [
+        "scene_001",
+        "scene_002"
+      ],
+      "purpose": "Land the accusation every viewer already feels before any explanation"
+    },
+    {
+      "role": "context",
+      "scene_ids": [
+        "scene_003",
+        "scene_004"
+      ],
+      "purpose": "Show the ritual: one invite, eleven hostages"
+    },
+    {
+      "role": "conflict",
+      "scene_ids": [
+        "scene_005"
+      ],
+      "purpose": "Name the absurdity: nobody knows why they are in the room"
+    },
+    {
+      "role": "escalation",
+      "scene_ids": [
+        "scene_006",
+        "scene_007"
+      ],
+      "purpose": "Compound the cost while the agenda decays in real time"
+    },
+    {
+      "role": "revelation",
+      "scene_ids": [
+        "scene_008"
+      ],
+      "purpose": "The punchline: the entire meeting was one status update"
+    },
+    {
+      "role": "explanation",
+      "scene_ids": [
+        "scene_009",
+        "scene_010"
+      ],
+      "purpose": "Quantify the asymmetry: three bullets, forty seconds of reading"
+    },
+    {
+      "role": "resolution",
+      "scene_ids": [
+        "scene_011"
+      ],
+      "purpose": "The fix in three verbs: write, send, leave"
+    },
+    {
+      "role": "cta",
+      "scene_ids": [
+        "scene_012"
+      ],
+      "purpose": "Turn the gag into a question the viewer answers themselves"
+    }
+  ],
+  "spec": {
+    "spec_version": "1",
+    "title": "Why Every Meeting Could Have Been an Email",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "scenes": [
+      {
+        "type": "cinematic_hook",
+        "scene_id": "scene_001",
+        "duration_seconds": 3.5,
+        "transition_in": "cut",
+        "transition_out": "scale_blend",
+        "headline": "That meeting this week",
+        "kicker": "Loop Lore",
+        "motif": "particles",
+        "narration": "Every meeting you sat through this week?",
+        "shot": {
+          "shot_type": "establishing",
+          "camera_movement": "push_in",
+          "framing": "headline centred in the upper third, particles drifting below",
+          "subject": "the accusation",
+          "subject_action": "the line lands and stands still",
+          "environment": "flat paper-white space with a single ink accent",
+          "lighting_direction": "ambient",
+          "color_treatment": "signature_accent",
+          "intent": "Cold open: the promise of a punchline the viewer already suspects is true"
+        }
+      },
+      {
+        "type": "kinetic_type",
+        "scene_id": "scene_002",
+        "duration_seconds": 3.0,
+        "transition_in": "scale_blend",
+        "transition_out": "cut",
+        "phrase": "Could have been an email",
+        "emphasis": [
+          "email"
+        ],
+        "motif": "gradient",
+        "narration": "Could have been an email.",
+        "shot": {
+          "shot_type": "insert",
+          "camera_movement": "static",
+          "framing": "phrase filling the safe area, the word email stamped in the accent",
+          "subject": "the verdict line",
+          "subject_action": "the word email is stamped and stands still",
+          "environment": "paper-white field",
+          "lighting_direction": "ambient",
+          "color_treatment": "high_contrast",
+          "intent": "Complete the hook in seven words and one stamped word"
+        }
+      },
+      {
+        "type": "character_scene",
+        "scene_id": "scene_003",
+        "duration_seconds": 3.5,
+        "transition_in": "cut",
+        "transition_out": "cut",
+        "label": "Monday, 9:00",
+        "character": {
+          "archetype": "figure",
+          "style": "stickman",
+          "stage_position": "left",
+          "pose": "standing",
+          "action": "presenting",
+          "accent_role": "accent_primary"
+        },
+        "characters": [
+          {
+            "archetype": "figure",
+            "style": "stickman",
+            "stage_position": "left",
+            "pose": "standing",
+            "action": "presenting",
+            "accent_role": "accent_primary"
+          },
+          {
+            "archetype": "figure",
+            "style": "stickman",
+            "stage_position": "right",
+            "pose": "standing",
+            "action": "hesitating",
+            "accent_role": "accent_secondary"
+          }
+        ],
+        "speech_bubble": "Quick sync!",
+        "environment": {
+          "kind": "room",
+          "motion": "static",
+          "intensity": 0.3
+        },
+        "narration": "Someone books thirty minutes to align.",
+        "audio_events": [
+          {
+            "event": "pop",
+            "at": 0.25
+          }
+        ],
+        "shot": {
+          "shot_type": "wide",
+          "camera_movement": "static",
+          "framing": "presenter left, hesitant colleague right, bubble between them",
+          "subject": "the inviter",
+          "subject_action": "presents the calendar invite with open arms",
+          "environment": "an office room reduced to floor line and one window",
+          "environment_action": "static",
+          "lighting_direction": "ambient",
+          "color_treatment": "neutral",
+          "intent": "Setup: the invite lands as a friendly gesture that will cost eleven people their morning"
+        }
+      },
+      {
+        "type": "character_scene",
+        "scene_id": "scene_004",
+        "duration_seconds": 3.5,
+        "transition_in": "cut",
+        "transition_out": "directional_wipe",
+        "label": "Attendees: 11",
+        "character": {
+          "archetype": "figure",
+          "style": "stickman",
+          "stage_position": "right",
+          "pose": "standing",
+          "action": "idle",
+          "accent_role": "accent_secondary"
+        },
+        "characters": [
+          {
+            "archetype": "figure",
+            "style": "stickman",
+            "stage_position": "left",
+            "pose": "standing",
+            "action": "idle",
+            "accent_role": "accent_primary"
+          },
+          {
+            "archetype": "shadow",
+            "style": "stickman",
+            "stage_position": "right",
+            "pose": "hunched",
+            "action": "idle",
+            "accent_role": "semantic_tension"
+          }
+        ],
+        "speech_bubble": "Mandatory.",
+        "environment": {
+          "kind": "room",
+          "motion": "static",
+          "intensity": 0.4
+        },
+        "narration": "Eleven people put their work on hold.",
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "pull_back",
+          "framing": "two figures framed small to imply the nine unseen others",
+          "subject": "the attendees",
+          "subject_action": "stand frozen while their work waits",
+          "environment": "the same office room, now feeling crowded",
+          "lighting_direction": "ambient",
+          "color_treatment": "muted",
+          "intent": "The cost becomes visible: the shadow figure is every held task in the room"
+        }
+      },
+      {
+        "type": "environment_scene",
+        "scene_id": "scene_005",
+        "duration_seconds": 3.5,
+        "transition_in": "directional_wipe",
+        "transition_out": "cut",
+        "label": "Agenda: unknown",
+        "environment": {
+          "kind": "corridor",
+          "motion": "receding",
+          "intensity": 0.7
+        },
+        "narration": "Nobody can say why they are there.",
+        "shot": {
+          "shot_type": "wide",
+          "camera_movement": "push_in",
+          "framing": "figures lost inside a corridor that keeps receding",
+          "subject": "the meeting itself",
+          "subject_action": "moves through the corridor with no destination",
+          "environment": "an endless office corridor",
+          "environment_action": "recedes as the meeting outlives its purpose",
+          "background_action": "drifting",
+          "lighting_direction": "ambient",
+          "color_treatment": "cold_accent",
+          "intent": "The space says it: a meeting with no stated end recedes past every exit"
+        }
+      },
+      {
+        "type": "character_scene",
+        "scene_id": "scene_006",
+        "duration_seconds": 3.5,
+        "transition_in": "cut",
+        "transition_out": "cut",
+        "character": {
+          "archetype": "figure",
+          "style": "stickman",
+          "stage_position": "right",
+          "pose": "standing",
+          "action": "pointing",
+          "accent_role": "accent_primary"
+        },
+        "characters": [
+          {
+            "archetype": "figure",
+            "style": "stickman",
+            "stage_position": "left",
+            "pose": "standing",
+            "action": "thinking",
+            "accent_role": "accent_secondary"
+          },
+          {
+            "archetype": "figure",
+            "style": "stickman",
+            "stage_position": "right",
+            "pose": "standing",
+            "action": "pointing",
+            "accent_role": "accent_primary"
+          }
+        ],
+        "environment": {
+          "kind": "room",
+          "motion": "looping",
+          "intensity": 0.6
+        },
+        "narration": "Forty minutes of could have been an email.",
+        "audio_events": [
+          {
+            "event": "boing",
+            "at": 0.4
+          }
+        ],
+        "shot": {
+          "shot_type": "close_up",
+          "camera_movement": "pan_right",
+          "framing": "the pointer leaning across the frame at the thinker",
+          "subject": "the talker",
+          "subject_action": "points at the colleague while circling the same point",
+          "environment": "the meeting room looping on itself",
+          "environment_action": "loops",
+          "lighting_direction": "front",
+          "color_treatment": "warm_accent",
+          "intent": "Escalation: the same point circle-repeats while the clock bleeds minutes"
+        }
+      },
+      {
+        "type": "process_flow",
+        "scene_id": "scene_007",
+        "duration_seconds": 3.5,
+        "transition_in": "cut",
+        "transition_out": "mask_reveal",
+        "label": "The agenda",
+        "steps": [
+          "Welcome",
+          "Alignment",
+          "Anything else",
+          "Repeat"
+        ],
+        "loop": true,
+        "narration": "An agenda exists. Nobody follows it.",
+        "shot": {
+          "shot_type": "insert",
+          "camera_movement": "static",
+          "framing": "the agenda stack centred, the loop arrow glowing",
+          "subject": "the agenda",
+          "subject_action": "stalls mid-flow and circles back",
+          "environment": "paper-white field",
+          "lighting_direction": "ambient",
+          "color_treatment": "neutral",
+          "intent": "The agenda loops back to alignment, drawn as the cycle it actually was"
+        }
+      },
+      {
+        "type": "concept_diagram",
+        "scene_id": "scene_008",
+        "duration_seconds": 3.5,
+        "transition_in": "mask_reveal",
+        "transition_out": "scale_blend",
+        "title": "What the meeting produced",
+        "layout": "horizontal_flow",
+        "nodes": [
+          {
+            "id": "meeting",
+            "label": "40 minutes",
+            "role": "primary"
+          },
+          {
+            "id": "update",
+            "label": "One status update",
+            "role": "insight"
+          }
+        ],
+        "edges": [
+          {
+            "from_node": "meeting",
+            "to_node": "update",
+            "style": "tension"
+          }
+        ],
+        "narration": "The whole meeting was one status update.",
+        "audio_events": [
+          {
+            "event": "ding",
+            "at": 0.45
+          }
+        ],
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "push_in",
+          "framing": "two nodes, the heavy one collapsing into the small one",
+          "subject": "the meeting's total output",
+          "subject_action": "condenses into a single node and stops",
+          "environment": "paper-white field",
+          "lighting_direction": "ambient",
+          "color_treatment": "high_contrast",
+          "intent": "Revelation: forty minutes of collective time collapses into one status update"
+        }
+      },
+      {
+        "type": "infographic",
+        "scene_id": "scene_009",
+        "duration_seconds": 3.5,
+        "transition_in": "scale_blend",
+        "transition_out": "cut",
+        "headline": "The update, in full",
+        "metrics": [
+          {
+            "label": "Shipped",
+            "value": "v2.1"
+          },
+          {
+            "label": "Blocked",
+            "value": "1 item"
+          },
+          {
+            "label": "Next",
+            "value": "Friday"
+          }
+        ],
+        "narration": "That update fits in three bullet points.",
+        "shot": {
+          "shot_type": "insert",
+          "camera_movement": "static",
+          "framing": "three metric cards stacked, nothing else on screen",
+          "subject": "the entire update",
+          "subject_action": "sits there, complete, in three lines",
+          "environment": "paper-white field",
+          "lighting_direction": "ambient",
+          "color_treatment": "neutral",
+          "intent": "The whole meeting's content fits on three cards a viewer reads instantly"
+        }
+      },
+      {
+        "type": "quote_insight",
+        "scene_id": "scene_010",
+        "duration_seconds": 3.0,
+        "transition_in": "cut",
+        "transition_out": "directional_wipe",
+        "kind": "insight",
+        "attribution": "The entire update",
+        "narration": "Reading it takes forty seconds.",
+        "shot": {
+          "shot_type": "close_up",
+          "camera_movement": "static",
+          "framing": "one line centred with the counter ticking under it",
+          "subject": "the reading clock",
+          "subject_action": "counts up to forty seconds and stops",
+          "environment": "paper-white field",
+          "lighting_direction": "ambient",
+          "color_treatment": "signature_accent",
+          "intent": "Quantify the asymmetry: forty seconds against forty minutes"
+        },
+        "quote": "Reading time: 40 seconds."
+      },
+      {
+        "type": "character_scene",
+        "scene_id": "scene_011",
+        "duration_seconds": 3.5,
+        "transition_in": "directional_wipe",
+        "transition_out": "cut",
+        "character": {
+          "archetype": "figure",
+          "style": "stickman",
+          "stage_position": "center",
+          "pose": "standing",
+          "action": "celebrating",
+          "accent_role": "semantic_insight"
+        },
+        "characters": [
+          {
+            "archetype": "figure",
+            "style": "stickman",
+            "stage_position": "center",
+            "pose": "standing",
+            "action": "celebrating",
+            "accent_role": "semantic_insight"
+          }
+        ],
+        "speech_bubble": "Sent!",
+        "environment": {
+          "kind": "room",
+          "motion": "expanding",
+          "intensity": 0.5
+        },
+        "narration": "Write the update. Send the update. Leave.",
+        "audio_events": [
+          {
+            "event": "pop",
+            "at": 0.35
+          }
+        ],
+        "shot": {
+          "shot_type": "wide",
+          "camera_movement": "pull_back",
+          "framing": "one figure centre, arms up, the room opening outward behind them",
+          "subject": "the person who just left",
+          "subject_action": "celebrates hitting send",
+          "environment": "the meeting room expanding into free afternoon space",
+          "environment_action": "expands",
+          "lighting_direction": "ambient",
+          "color_treatment": "warm_accent",
+          "intent": "Resolution: the room empties because the update already went out"
+        }
+      },
+      {
+        "type": "kinetic_type",
+        "scene_id": "scene_012",
+        "duration_seconds": 3.5,
+        "transition_in": "cut",
+        "transition_out": "light_sweep",
+        "phrase": "What could you have emailed this week?",
+        "emphasis": [
+          "emailed"
+        ],
+        "motif": "waves",
+        "narration": "What could you have emailed this week?",
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "static",
+          "framing": "question centred, one word highlighted",
+          "subject": "the viewer",
+          "subject_action": "the viewer wonders which meetings were needed",
+          "environment": "paper-white field",
+          "lighting_direction": "ambient",
+          "color_treatment": "high_contrast",
+          "intent": "End on the question so the viewer supplies their own punchline"
+        }
+      }
+    ]
+  }
+}

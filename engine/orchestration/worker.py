@@ -259,6 +259,7 @@ class Worker:
             height=request.get("height", 1920),
             fps=request.get("fps", 30),
             target_seconds=request.get("target_seconds", 30.0),
+            format=request.get("format", "standard"),
         )
         brief = request.get("brief")
         if brief:

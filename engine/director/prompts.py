@@ -183,6 +183,12 @@ class PromptContext:
     fps: int = 30
     target_seconds: float = 30.0
     tone: str = ""
+    format: str = "standard"
+
+    def format_block(self) -> str:
+        from engine.director.formats import format_guidance_block
+
+        return format_guidance_block(self.format, self.target_seconds)
 
 
 SYSTEM_PROMPT = """\
@@ -213,7 +219,7 @@ Delivery targets:
 - Frame rate: {context.fps} fps
 - Target length: about {context.target_seconds:.0f} seconds
 - Tone: {tone or "clear and engaging"}
-
+{context.format_block()}
 {JSON_CONTRACT}"""
 
 
@@ -232,7 +238,7 @@ Delivery targets:
 - Resolution: {context.width}x{context.height}
 - Frame rate: {context.fps} fps
 - Target length: about {context.target_seconds:.0f} seconds
-
+{context.format_block()}
 {JSON_CONTRACT}"""
 
 

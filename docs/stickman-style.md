@@ -48,3 +48,33 @@ How the engine produces stickman animated explainer videos, and the research-bac
 ## Engine usage
 
 Set `"style": "stickman"` on each `character` in `character_scene` specs (or let the director choose it and keep it consistent). The shot-plan subject-action keyword resolver accepts the full action vocabulary, so free-text direction like "sprints toward the exit" or "ponders the choice" resolves to `running` / `thinking` and renders as real poses.
+
+## Format preset and pilot
+
+`DirectorOptions(format="short_explainer")` (job request `"format": "short_explainer"`) activates the preset: 2–4 second scenes, a 20–60 second target, and the gag-arc guidance block in the planning prompt. The default `standard` format is unchanged.
+
+The reference pilot is `examples/pilot_meeting_email.plan.json` — "Why Every Meeting Could Have Been an Email": 41.0 s, 12 scenes, all stickman, two staged-pair scenes, four speech-bubble punchlines, boing/pop/ding accents, ending on a question. It validates clean through every storyboard gate and rendered through the production pipeline (strict plan validation → TTS narration → music → SFX → scene rendering → assembly → technical QA 14/14 pass).
+
+Render it spec-direct (no LLM needed), with an absolute output path because the renderer runs `npx` from `remotion/`:
+
+```bash
+PYTHONPATH=. VIKARA_NARRATION_PROVIDER=edge python3 - <<'PYEOF'
+import json
+from pathlib import Path
+from engine.audio.production import plan_job_audio
+from engine.director.storyboard import validate_plan
+from engine.qa.technical import run_technical_qa
+from engine.rendering.pipeline import render_video_spec
+
+root = Path.cwd()
+plan = validate_plan(json.loads((root / "examples/pilot_meeting_email.plan.json").read_text()))
+out = root / "pilot-short-out"
+out.mkdir(exist_ok=True)
+roles = {sid: b.role for b in plan.beats for sid in b.scene_ids}
+manifest = plan_job_audio(plan.spec, plan.narration_script, "short-pilot", out, beat_roles=roles)
+audio = Path(manifest["mix"]["file"]) if manifest.get("mix") else None
+result = render_video_spec(plan.spec, out, audio_path=audio, captions_path=out / "captions.srt")
+print(result["probed"])
+print(run_technical_qa(plan.spec, out, audio_manifest=manifest)["passed"])
+PYEOF
+```
