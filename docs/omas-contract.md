@@ -54,9 +54,12 @@ choreography system.
 
 - Character action tracks are supported as ordered, normalized scene-time cues
   (maximum 12 per character), with deterministic pose transitions.
-- Character-to-prop grasping, attachment, transfer, and release are not yet
-  supported as general interactions; the next runtime milestone adds a real
-  hand-to-object interaction rather than treating a reach animation as a grasp.
+- The first bounded prop interaction supports one phone per stickman: it rests
+  on a fixed desk anchor, moves into the right hand during the grasp window,
+  follows the hand while held, and returns to the desk during release.
+- This is not a general physics system: no free-form object transforms,
+  collisions, object-to-object transfer, or multi-hand constraints are exposed.
+- Prop interaction is currently limited to a single stickman character scene;
 - Camera movement and shot metadata are currently constrained by existing
   scene-family models and renderer behavior.
 - Blender is an optional specialized renderer, not a default dependency for
