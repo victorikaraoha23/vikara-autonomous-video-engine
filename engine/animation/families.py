@@ -275,6 +275,26 @@ class CharacterActionCue(BaseModel):
     transition_seconds: float = Field(default=0.18, ge=0.0, le=0.75)
 
 
+class CharacterPropInteraction(BaseModel):
+    """One bounded phone pickup/hold/release interaction for a stickman."""
+
+    prop: Literal["phone"] = "phone"
+    hand: Literal["right"] = "right"
+    grasp_at: float = Field(ge=0.0, le=1.0)
+    release_at: float = Field(ge=0.0, le=1.0)
+    transition_seconds: float = Field(default=0.24, ge=0.08, le=0.75)
+
+    @model_validator(mode="after")
+    def validate_timing(self) -> "CharacterPropInteraction":
+        if self.release_at <= self.grasp_at:
+            raise ValueError("release_at must be after grasp_at")
+        if self.release_at - self.grasp_at < self.transition_seconds:
+            raise ValueError("grasp and release transitions must not overlap")
+        if self.release_at + self.transition_seconds > 1.0:
+            raise ValueError("release transition must finish within the scene")
+        return self
+
+
 class CharacterSpec(BaseModel):
     """A reusable character instance; the same archetype is the same person."""
 
@@ -303,6 +323,7 @@ class CharacterSpec(BaseModel):
     ] = "accent_primary"
     accented: bool = False
     action_track: list[CharacterActionCue] = Field(default_factory=list, max_length=12)
+    prop_interaction: CharacterPropInteraction | None = None
 
     @field_validator("action_track")
     @classmethod
@@ -311,6 +332,12 @@ class CharacterSpec(BaseModel):
         if positions != sorted(positions) or len(positions) != len(set(positions)):
             raise ValueError("action_track cue positions must be strictly increasing")
         return cues
+
+    @model_validator(mode="after")
+    def validate_prop_interaction(self) -> "CharacterSpec":
+        if self.prop_interaction is not None and self.style != "stickman":
+            raise ValueError("prop_interaction currently requires a stickman character")
+        return self
 
 
 class EnvironmentSpec(BaseModel):
