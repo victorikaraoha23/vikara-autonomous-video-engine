@@ -99,3 +99,33 @@ def test_rejects_invalid_manifest_runtime_profile():
     }
     with pytest.raises(ProjectPackageError, match="Invalid project manifest"):
         validate_project_archive(make_archive(manifest=manifest))
+
+
+def test_rejects_audio_track_with_non_audio_extension():
+    manifest = {
+        "schema_version": "1.0",
+        "project_id": "loop-lore-overthinking",
+        "project_version": 1,
+        "runtime_profile": "loop-lore-v1",
+        "entry_point": "src/index.ts",
+        "composition_id": "LoopLoreMain",
+        "render": {"width": 1080, "height": 1920, "fps": 30, "duration_in_frames": 540},
+        "audio": [{"path": "audio/track.png", "type": "narration"}],
+    }
+    with pytest.raises(ProjectPackageError, match="Invalid project manifest"):
+        validate_project_archive(make_archive(manifest=manifest))
+
+
+def test_rejects_caption_format_extension_mismatch():
+    manifest = {
+        "schema_version": "1.0",
+        "project_id": "loop-lore-overthinking",
+        "project_version": 1,
+        "runtime_profile": "loop-lore-v1",
+        "entry_point": "src/index.ts",
+        "composition_id": "LoopLoreMain",
+        "render": {"width": 1080, "height": 1920, "fps": 30, "duration_in_frames": 540},
+        "captions": {"path": "captions/subtitles.vtt", "format": "srt"},
+    }
+    with pytest.raises(ProjectPackageError, match="Invalid project manifest"):
+        validate_project_archive(make_archive(manifest=manifest))
