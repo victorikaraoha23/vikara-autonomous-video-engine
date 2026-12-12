@@ -27,7 +27,10 @@ def remotion_project_dir() -> Path:
 
 
 def job_dir(job_id: str) -> Path:
-    return Path(get_settings().renders_dir) / job_id
+    # Resolve against the process CWD: Remotion runs as a subprocess with a
+    # different working directory, so relative renders_dir values would break
+    # --props and output paths passed to the CLI.
+    return (Path(get_settings().renders_dir).resolve()) / job_id
 
 
 def _sha256(path: Path) -> str:
