@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import logging
 
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
 from engine.animation.scene_spec import Scene, VideoSpec
-from engine.director import prompts
+from engine.director import formats, prompts
 from engine.director.providers import ProviderResponse, TextProvider
 from engine.observability.metrics import timed_llm
 from engine.director.storyboard import (
@@ -39,6 +39,13 @@ class DirectorOptions(BaseModel):
     fps: int = 30
     target_seconds: float = Field(default=30.0, gt=0, le=600)
     tone: str = Field(default="", max_length=200)
+    format: str = Field(default="standard")
+
+    @field_validator("format")
+    @classmethod
+    def check_format(cls, value: str) -> str:
+        formats.get_format(value)
+        return value
 
     def to_context(self) -> prompts.PromptContext:
         return prompts.PromptContext(
@@ -47,6 +54,7 @@ class DirectorOptions(BaseModel):
             fps=self.fps,
             target_seconds=self.target_seconds,
             tone=self.tone,
+            format=self.format,
         )
 
 

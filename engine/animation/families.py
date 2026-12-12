@@ -59,7 +59,7 @@ class ShotPlan(BaseModel):
     intent: str = Field(min_length=3, max_length=300)
 
 
-AUDIO_EVENT_NAMES = Literal["whoosh", "tick", "impact"]
+AUDIO_EVENT_NAMES = Literal["whoosh", "tick", "impact", "boing", "pop", "ding"]
 
 
 class AudioEvent(BaseModel):
@@ -268,6 +268,7 @@ class CharacterSpec(BaseModel):
 
     archetype: Literal["figure", "shadow", "outline"] = "figure"
     style: Literal["flat_cartoon", "stickman"] = "flat_cartoon"
+    stage_position: Literal["left", "center", "right"] = "center"
     pose: Literal["standing", "sitting", "hunched"] = "standing"
     action: Literal[
         "idle",
@@ -288,6 +289,7 @@ class CharacterSpec(BaseModel):
         "semantic_tension",
         "semantic_insight",
     ] = "accent_primary"
+    accented: bool = False
 
 
 class EnvironmentSpec(BaseModel):
@@ -304,8 +306,31 @@ class CharacterScene(SceneFamilyBase):
     type: Literal["character_scene"] = "character_scene"
     label: str | None = Field(default=None, max_length=120)
     character: CharacterSpec = CharacterSpec()
+    characters: list[CharacterSpec] | None = Field(default=None, max_length=3)
+    speech_bubble: str | None = Field(default=None, max_length=80)
+    system_line: bool = False
+    joined_hands: bool = False
+    accent_pulse: bool = False
     environment: EnvironmentSpec | None = None
     prop: Literal["none", "door", "clock", "mirror"] = "none"
+
+    @model_validator(mode="after")
+    def check_characters(self) -> CharacterScene:
+        if self.characters:
+            positions = [spec.stage_position for spec in self.characters]
+            if len(positions) != len(set(positions)):
+                raise ValueError("characters must have unique stage positions")
+        cast = self.characters if self.characters else [self.character]
+        accented = sum(1 for spec in cast if spec.accented)
+        if accented > 1:
+            raise ValueError("at most one accented figure per scene (one accent, one meaning)")
+        if self.joined_hands and len(cast) < 2:
+            raise ValueError("joined_hands needs at least two figures")
+        if self.accent_pulse and not self.system_line:
+            raise ValueError("accent_pulse requires system_line")
+        if self.joined_hands and any(spec.style != "stickman" for spec in cast):
+            raise ValueError("joined_hands requires every figure to be stickman")
+        return self
 
 
 class EnvironmentScene(SceneFamilyBase):

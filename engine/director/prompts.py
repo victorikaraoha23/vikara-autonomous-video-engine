@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 FAMILY_CONTRACT = """\
 2D scene families (choose by narrative function, never for decoration):
-- character_scene: {"type": "character_scene", "label": "optional <=120 chars", "character": {"archetype": "figure" | "shadow" | "outline", "style": "flat_cartoon" | "stickman", "pose": "standing" | "sitting" | "hunched", "action": "idle" | "walking" | "running" | "hesitating" | "reaching" | "turning" | "pointing" | "presenting" | "thinking" | "celebrating", "accent_role": "accent_primary" | "accent_secondary" | "support_cyan" | "semantic_tension" | "semantic_insight"}, "environment": optional {"kind": "room" | "corridor" | "maze" | "abstract" | "memory", "motion": "static" | "receding" | "expanding" | "looping", "intensity": <0.0-1.0>}, "prop": "none" | "door" | "clock" | "mirror"} (a person living the story moment: hesitation, avoidance, temptation, relief. The SAME archetype is the SAME person: keep it consistent across scenes, and keep "style" consistent for the whole video — "stickman" is the minimal ink-line explainer look, "flat_cartoon" the filled-character look. Actions carry meaning: "running" = urgency or escape, "pointing" = directing attention, "presenting" = showing or introducing, "thinking" = weighing or realizing, "celebrating" = payoff or relief. "shadow" = the anxious self, "outline" = memory or absence. The environment carries the mood; motion must mean something: receding = moving through, expanding = growing pressure, looping = trapped in a cycle.)
+- character_scene: {"type": "character_scene", "label": "optional <=120 chars", "character": {"archetype": "figure" | "shadow" | "outline", "style": "flat_cartoon" | "stickman", "stage_position": "left" | "center" | "right", "pose": "standing" | "sitting" | "hunched", "action": "idle" | "walking" | "running" | "hesitating" | "reaching" | "turning" | "pointing" | "presenting" | "thinking" | "celebrating", "accent_role": "accent_primary" | "accent_secondary" | "support_cyan" | "semantic_tension" | "semantic_insight", "accented": optional true for THE one figure that matters on this screen (solid accent head; at most one per scene)}, "characters": optional list of 2-3 character objects with the same fields and UNIQUE stage positions (for interactions: one pointing at the other, one presenting to the other; each character keeps its archetype across scenes), "speech_bubble": optional <=80 chars, the character's spoken line rendered as a pop-in bubble (short and punchy: 2-8 words), "system_line": optional true to stand figures on a drawn ground line (the system line), "joined_hands": optional true (stickman only, 2+ figures) to clasp adjacent hands into one continuous curve — a deal, a chain, a connection, "accent_pulse": optional true (requires "system_line") to run the accent along the ground line so change visibly travels and each figure reacts as it passes, "environment": optional {"kind": "room" | "corridor" | "maze" | "abstract" | "memory", "motion": "static" | "receding" | "expanding" | "looping", "intensity": <0.0-1.0>}, "prop": "none" | "door" | "clock" | "mirror"} (a person living the story moment: hesitation, avoidance, temptation, relief. The SAME archetype is the SAME person: keep it consistent across scenes, and keep "style" consistent for the whole video — "stickman" is the minimal ink-line explainer look, "flat_cartoon" the filled-character look. Actions carry meaning: "running" = urgency or escape, "pointing" = directing attention, "presenting" = showing or introducing, "thinking" = weighing or realizing, "celebrating" = payoff or relief. "shadow" = the anxious self, "outline" = memory or absence. The environment carries the mood; motion must mean something: receding = moving through, expanding = growing pressure, looping = trapped in a cycle.)
 - environment_scene: {"type": "environment_scene", "label": "optional <=120 chars", "environment": {"kind": "room" | "corridor" | "maze" | "abstract" | "memory", "motion": "static" | "receding" | "expanding" | "looping", "intensity": <0.0-1.0>}} (the space itself tells the story: a corridor that loops, a maze of options, a room expanding with anxiety. Use when no character is needed and the space says it all.)
 - cinematic_hook: {"type": "cinematic_hook", "headline": "<=120 chars, striking statement", "kicker": "optional <=120", "motif": "orbit" | "particles" | "light_rays"}
 - kinetic_type: {"type": "kinetic_type", "phrase": "<=160 chars", "emphasis": ["words that appear in phrase"], "motif": "gradient" | "waves" | "orbit"}
@@ -39,7 +39,7 @@ Shot plan (required for every scene; communicate the story through the shot, not
 
 Narration binding (required for every scene): "narration" holds the EXACT sentence(s) from narration_script this scene covers. The bindings across all scenes, in scene order, must reconstruct narration_script word for word: no omitted text, no overlaps, no reordered sentences.
 
-Optional sound accents per scene: "audio_events": [{"event": "whoosh" | "tick" | "impact", "at": <0-1 fraction of the scene where the accent lands>}]. Declare at most 4, and only where the accent reinforces a concrete visual moment (a door opening, a diagram node connecting, a revelation landing). Declared events replace the automatic scene-type accents for that scene, so declare the transition accent too when the scene entrance needs one. Never decorate every scene; intentional silence is correct.
+Optional sound accents per scene: "audio_events": [{"event": "whoosh" | "tick" | "impact" | "boing" | "pop" | "ding", "at": <0-1 fraction of the scene where the accent lands>}]. Declare at most 4, and only where the accent reinforces a concrete visual moment (a door opening, a diagram node connecting, a revelation landing; "boing" for cartoon impacts/bounces, "pop" for a speech bubble or object appearing, "ding" for an insight or success landing). Declared events replace the automatic scene-type accents for that scene, so declare the transition accent too when the scene entrance needs one. Never decorate every scene; intentional silence is correct.
 
 Music intensity follows the narrative beats automatically: escalation and revelation raise the bed, reflection and context lower it. Do not compensate for this in scene design.
 
@@ -183,6 +183,12 @@ class PromptContext:
     fps: int = 30
     target_seconds: float = 30.0
     tone: str = ""
+    format: str = "standard"
+
+    def format_block(self) -> str:
+        from engine.director.formats import format_guidance_block
+
+        return format_guidance_block(self.format, self.target_seconds)
 
 
 SYSTEM_PROMPT = """\
@@ -213,7 +219,7 @@ Delivery targets:
 - Frame rate: {context.fps} fps
 - Target length: about {context.target_seconds:.0f} seconds
 - Tone: {tone or "clear and engaging"}
-
+{context.format_block()}
 {JSON_CONTRACT}"""
 
 
@@ -232,7 +238,7 @@ Delivery targets:
 - Resolution: {context.width}x{context.height}
 - Frame rate: {context.fps} fps
 - Target length: about {context.target_seconds:.0f} seconds
-
+{context.format_block()}
 {JSON_CONTRACT}"""
 
 
