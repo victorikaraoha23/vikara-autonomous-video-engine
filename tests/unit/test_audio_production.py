@@ -275,7 +275,7 @@ class TestPlanJobAudio:
             tmp_path,
             provider=FakeTTS(),
         )
-        assert len(manifest["sound_effects"]) >= 3
+        assert len(manifest["sound_effects"]) >= 2
         assert all(effect["status"] == "validated" for effect in manifest["sound_effects"])
         assert manifest["mix"]["sound_effects"] == len(manifest["sound_effects"])
         assert all(effect["start_seconds"] >= 0 for effect in manifest["sound_effects"])
@@ -360,7 +360,7 @@ class TestDeclaredAudioEvents:
         scene_002 = [
             effect for effect in manifest["sound_effects"] if effect["scene_id"] == "scene_002"
         ]
-        assert [effect["event"] for effect in scene_002] == ["whoosh", "impact"]
+        assert [effect["event"] for effect in scene_002] == ["impact"]
 
 
 class TestBeatDrivenMusicIntensity:

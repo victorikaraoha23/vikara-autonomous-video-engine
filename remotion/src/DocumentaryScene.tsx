@@ -547,8 +547,14 @@ export const DocumentaryScene: React.FC<DocumentarySceneProps> = ({ scene }) => 
   const cloudRand = seededFloats(`${scene.scene_id}-clouds`, 4);
 
   return (
-    <AbsoluteFill style={{ opacity: fade, background: PAPER }}>
-      <AbsoluteFill style={{ transform: `scale(${px(zoom)})`, transformOrigin: "50% 55%" }}>
+    <AbsoluteFill style={{ background: PAPER }}>
+      <AbsoluteFill
+        style={{
+          opacity: fade,
+          transform: `scale(${px(zoom)})`,
+          transformOrigin: "50% 55%",
+        }}
+      >
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
           <defs>
             <linearGradient id={`sky-${scene.scene_id}`} x1="0" y1="0" x2="0" y2="1">

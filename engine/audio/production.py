@@ -168,8 +168,6 @@ def plan_job_audio(
                 for item in declared:
                     events.append((item.event, scene_start + scene_duration * item.at))
             elif not declared_silence:
-                if scene_index > 0:
-                    events.append(("whoosh", scene_start + 0.03))
                 if scene.type == "cinematic_hook":
                     events.append(("impact", scene_start + 0.05))
                 elif scene.type == "concept_diagram":
