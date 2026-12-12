@@ -31,6 +31,40 @@ def _fontconfig_path() -> str | None:
     return get_settings().fontconfig_path
 
 
+BUNDLED_FONTS_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+BUNDLED_FONT_FAMILY = "Inter"
+
+
+def _caption_fontconfig_file() -> Path | None:
+    """A minimal fontconfig config over the bundled caption fonts.
+
+    Render hosts may ship no usable fontconfig at all; libass then renders
+    captions as blank frames while the burn still exits 0. Pointing
+    FONTCONFIG_FILE at a generated config over the bundled TTFs keeps the
+    burn deterministic and always visible.
+    """
+    if not BUNDLED_FONTS_DIR.is_dir() or not any(BUNDLED_FONTS_DIR.glob("*.ttf")):
+        return None
+    cache_dir = BUNDLED_FONTS_DIR.parent / ".fontconfig-cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    conf_path = cache_dir / "fonts.conf"
+    fonts = str(BUNDLED_FONTS_DIR).replace("&", "&amp;")
+    conf_path.write_text(
+        "<?xml version=\"1.0\"?>\n"
+        "<!DOCTYPE fontconfig SYSTEM \"fonts.dtd\">\n"
+        "<fontconfig>\n"
+        f"  <dir>{fonts}</dir>\n"
+        f"  <cachedir>{cache_dir}</cachedir>\n"
+        "  <match target=\"pattern\">\n"
+        "    <test name=\"family\"><string>Arial</string></test>\n"
+        f"    <edit name=\"family\" mode=\"assign\" binding=\"strong\"><string>{BUNDLED_FONT_FAMILY}</string></edit>\n"
+        "  </match>\n"
+        "</fontconfig>\n",
+        encoding="utf-8",
+    )
+    return conf_path
+
+
 def _tool_paths() -> tuple[str, str]:
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
@@ -219,7 +253,7 @@ def burn_subtitles(
     subtitles_path: Path,
     output_path: Path,
     *,
-    font_name: str = "Arial",
+    font_name: str = BUNDLED_FONT_FAMILY,
     font_size: int = 34,
     margin_vertical: int = 120,
 ) -> Path:
@@ -243,6 +277,8 @@ def burn_subtitles(
     # and escape characters that would otherwise terminate the filter argument.
     subtitle_name = str(subtitles_path.resolve()).replace("\\", "/")
     subtitle_name = subtitle_name.replace(":", r"\:").replace("'", r"\'")
+    fonts_dir_name = str(BUNDLED_FONTS_DIR.resolve()).replace("\\", "/")
+    fonts_dir_name = fonts_dir_name.replace(":", r"\:").replace("'", r"\'")
     probe_result = probe(video_path)
     libass_scale = LIBASS_DEFAULT_PLAY_RES_Y / max(probe_result.height, 1)
     ass_font_size = max(1, round(font_size * libass_scale))
@@ -257,7 +293,7 @@ def burn_subtitles(
     command = [
         ffmpeg, "-y", "-v", "error",
         "-i", str(video_path),
-        "-vf", f"subtitles='{subtitle_name}':force_style='{style}'",
+        "-vf", f"subtitles='{subtitle_name}':fontsdir='{fonts_dir_name}':force_style='{style}'",
         "-c:v", "libx264", "-preset", "slow", "-crf", "17",
         "-profile:v", "high", "-pix_fmt", "yuv420p",
         "-movflags", "+faststart",
@@ -269,8 +305,12 @@ def burn_subtitles(
     command.append(str(output_path))
     env = dict(os.environ)
     fontconfig_path = _fontconfig_path()
-    if fontconfig_path and "FONTCONFIG_PATH" not in env:
+    if fontconfig_path:
         env["FONTCONFIG_PATH"] = fontconfig_path
+    elif "FONTCONFIG_FILE" not in env:
+        bundled = _caption_fontconfig_file()
+        if bundled is not None:
+            env["FONTCONFIG_FILE"] = str(bundled)
     result = subprocess.run(
         command, capture_output=True, text=True, timeout=1800, env=env
     )

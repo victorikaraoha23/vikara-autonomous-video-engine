@@ -6,9 +6,12 @@ scene's measured narration duration (or scene duration as a fallback).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 MAX_WORDS_PER_CAPTION = 8
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[.?!])\s+")
 
 
 @dataclass
@@ -20,11 +23,16 @@ class CaptionSource:
 
 
 def _chunks(text: str) -> list[str]:
-    words = text.split()
-    return [
-        " ".join(words[i : i + MAX_WORDS_PER_CAPTION])
-        for i in range(0, len(words), MAX_WORDS_PER_CAPTION)
-    ]
+    """Caption-sized chunks that never break a sentence mid-clause when it
+    fits: sentences first, then fixed windows inside long sentences."""
+    chunks: list[str] = []
+    for sentence in _SENTENCE_SPLIT.split(text.strip()):
+        words = sentence.split()
+        if not words:
+            continue
+        for i in range(0, len(words), MAX_WORDS_PER_CAPTION):
+            chunks.append(" ".join(words[i : i + MAX_WORDS_PER_CAPTION]))
+    return chunks
 
 
 def build_caption_events(sources: list[CaptionSource]) -> list[tuple[float, float, str]]:
