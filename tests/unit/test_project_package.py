@@ -134,3 +134,24 @@ def test_rejects_caption_format_extension_mismatch():
 def test_rejects_bundled_node_modules():
     with pytest.raises(ProjectPackageError, match="dependency directories"):
         validate_project_archive(make_archive(extra={"node_modules/react/index.js": b"module.exports = {};"}))
+
+
+def test_rejects_symbolic_link_entries():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zipped:
+        zipped.writestr("manifest.json", json.dumps({
+            "schema_version": "1.0",
+            "project_id": "loop-lore-overthinking",
+            "project_version": 1,
+            "runtime_profile": "loop-lore-v1",
+            "entry_point": "src/index.ts",
+            "composition_id": "LoopLoreMain",
+            "render": {"width": 1080, "height": 1920, "fps": 30, "duration_in_frames": 540},
+        }))
+        zipped.writestr("src/index.ts", "registerRoot(() => null);")
+        link = zipfile.ZipInfo("src/link.ts")
+        link.create_system = 3
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zipped.writestr(link, "index.ts")
+    with pytest.raises(ProjectPackageError, match="Symbolic links"):
+        validate_project_archive(buffer.getvalue())
