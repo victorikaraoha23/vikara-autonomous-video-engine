@@ -47,12 +47,25 @@ class ProjectAudioTrack(BaseModel):
     start_frame: int = Field(default=0, ge=0, le=216000)
     gain: float = Field(default=1.0, ge=0.0, le=2.0)
 
+    @field_validator("path")
+    @classmethod
+    def validate_audio_extension(cls, value: str) -> str:
+        if PurePosixPath(value).suffix.lower() not in {".wav", ".mp3", ".m4a", ".aac", ".ogg"}:
+            raise ValueError("audio track path must use a supported audio extension")
+        return value
+
 
 class ProjectCaptions(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     path: str = Field(min_length=1, max_length=240)
     format: Literal["srt", "vtt"]
+
+    @model_validator(mode="after")
+    def validate_caption_extension(self) -> ProjectCaptions:
+        if PurePosixPath(self.path).suffix.lower() != f".{self.format}":
+            raise ValueError("caption path extension must match its declared format")
+        return self
 
 
 class ProjectRenderSettings(BaseModel):
@@ -120,7 +133,7 @@ def _validate_relative_path(value: str) -> str:
     if any(part.startswith(".") for part in raw_parts):
         raise ProjectPackageError(f"Hidden paths are not allowed: {value!r}")
     if any(part.lower() in FORBIDDEN_PATH_PARTS for part in raw_parts):
-        raise ProjectPackageError(f"Dependency directories are forbidden: {value!r}")
+        raise ProjectPackageError(f"dependency directories are forbidden: {value!r}")
     if path.name.lower() in FORBIDDEN_NAMES:
         raise ProjectPackageError(f"Package-controlled dependency/runtime file is forbidden: {value!r}")
     if path.suffix.lower() not in ALLOWED_EXTENSIONS:
