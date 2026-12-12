@@ -75,6 +75,9 @@ def get_capabilities(_: None = Depends(require_api_key)) -> dict:
             "poses": _literal_values(CharacterSpec, "pose"),
             "stage_positions": _literal_values(CharacterSpec, "stage_position"),
             "max_ensemble_size": 3,
+            "timed_action_tracks": True,
+            "max_action_cues_per_character": 12,
+            "action_cue_transition_seconds": {"min": 0.0, "max": 0.75, "default": 0.18},
         },
         "documentary_figures": {
             "actions": _literal_values(DocumentaryFigure, "action"),
