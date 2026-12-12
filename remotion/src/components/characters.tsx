@@ -2,6 +2,7 @@ import React from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { brand, color, fontStack, type ColorRole } from "../brand/tokens";
 import { easing, entranceProgress, seededFloats } from "../lib/motion";
+import { createGaitSolver } from "./ink-motion";
 
 export type CharacterArchetype = "figure" | "shadow" | "outline";
 export type CharacterStyle = "flat_cartoon" | "stickman";
@@ -95,6 +96,10 @@ const SHIN = 62;
 const HEAD_R = 27;
 export const STICK_GROUND = 116;
 
+// Ink Motion locomotion profiles retain the existing character rig proportions.
+const WALK_INK_GAIT = createGaitSolver({ kind: "walk", thigh: THIGH, shin: SHIN, ground: STICK_GROUND, ankleY: STICK_GROUND });
+const RUN_INK_GAIT = createGaitSolver({ kind: "run", thigh: THIGH, shin: SHIN, ground: STICK_GROUND, ankleY: STICK_GROUND });
+
 export type StickOptions = {
   action: CharacterAction;
   pose: CharacterPose;
@@ -116,7 +121,8 @@ export function stickSkeleton(opts: StickOptions): StickSkeleton {
 
   const breathe =
     Math.sin((frame / fps) * 1.6 + phase) * 2 * (action === "hesitating" ? 0.35 : 1);
-  const stride = Math.sin((frame / fps) * 4.4 + phase);
+  const gaitPeriod = action === "running" ? RUN_INK_GAIT.period : WALK_INK_GAIT.period;
+  const stride = Math.sin((frame / fps) * (Math.PI * 2 / gaitPeriod) + phase);
 
   let bodyX = 0;
   let bodyY = 0;
@@ -214,7 +220,7 @@ export function stickSkeleton(opts: StickOptions): StickSkeleton {
     return { side, h: legRoot, k: { x: kx, y: ky }, f: { x: fx, y: fy } };
   });
 
-  return {
+  const skeleton: StickSkeleton = {
     groundY: STICK_GROUND,
     hip,
     neck,
@@ -226,6 +232,38 @@ export function stickSkeleton(opts: StickOptions): StickSkeleton {
     arms,
     legs,
   };
+
+  if (action === "walking" || action === "running") {
+    const gait = action === "running" ? RUN_INK_GAIT : WALK_INK_GAIT;
+    const gaitPose = gait.pose((frame / fps) / gait.period + phase / (Math.PI * 2));
+    const mapGaitPoint = (point: readonly [number, number]): Pt => ({
+      x: bodyX + (point[0] - 40),
+      y: STICK_GROUND + (point[1] - STICK_GROUND),
+    });
+    const gaitHip = mapGaitPoint(gaitPose.hip);
+    const torsoShiftY = gaitHip.y - skeleton.hip.y;
+
+    skeleton.hip = gaitHip;
+    skeleton.legRoot = gaitHip;
+    skeleton.neck = { ...skeleton.neck, y: skeleton.neck.y + torsoShiftY };
+    skeleton.spineCtrl = { ...skeleton.spineCtrl, y: skeleton.spineCtrl.y + torsoShiftY };
+    skeleton.headC = { ...skeleton.headC, y: skeleton.headC.y + torsoShiftY };
+    skeleton.armRoot = { ...skeleton.armRoot, y: skeleton.armRoot.y + torsoShiftY };
+    skeleton.arms = skeleton.arms.map((arm) => ({
+      ...arm,
+      s: { ...arm.s, y: arm.s.y + torsoShiftY },
+      e: { ...arm.e, y: arm.e.y + torsoShiftY },
+      h: { ...arm.h, y: arm.h.y + torsoShiftY },
+    }));
+    skeleton.legs = gaitPose.feet.map((foot, index) => ({
+      side: index === 0 ? -1 : 1,
+      h: gaitHip,
+      k: mapGaitPoint(foot.knee),
+      f: mapGaitPoint(foot.ankle),
+    }));
+  }
+
+  return skeleton;
 }
 
 export type CharacterActionCue = {
@@ -418,6 +456,36 @@ export const StickInk: React.FC<{
   );
 };
 
+function locomotionTravel(
+  action: CharacterAction,
+  track: CharacterActionCue[],
+  progress: number,
+  durationInFrames: number,
+  fps: number,
+): number {
+  if (durationInFrames <= 1) return 0;
+  const end = Math.max(0, Math.min(1, progress));
+  const speed = (current: CharacterAction) =>
+    current === "walking" ? WALK_INK_GAIT.speed :
+    current === "running" ? RUN_INK_GAIT.speed : 0;
+  let cursor = 0;
+  let current = action;
+  let distance = 0;
+  for (const cue of track) {
+    const segmentEnd = Math.min(end, cue.at);
+    if (segmentEnd > cursor) {
+      distance += (segmentEnd - cursor) * (durationInFrames - 1) / fps * speed(current);
+    }
+    if (cue.at >= end) return distance;
+    cursor = cue.at;
+    current = cue.action;
+  }
+  if (end > cursor) {
+    distance += (end - cursor) * (durationInFrames - 1) / fps * speed(current);
+  }
+  return distance;
+}
+
 export const CharacterFigure: React.FC<{
   seed?: string;
   archetype?: CharacterArchetype;
@@ -488,7 +556,7 @@ export const CharacterFigure: React.FC<{
         height={420 * scale}
         viewBox="-170 -260 340 420"
         style={{
-          transform: `scaleX(${action === "turning" ? 1 - Math.min(1, progress / 0.35) * 0.55 : 1})`,
+          transform: `translateX(${r2(locomotionTravel(action, actionTrack, progress, durationInFrames, fps))}px) scaleX(${action === "turning" ? 1 - Math.min(1, progress / 0.35) * 0.55 : 1})`,
           overflow: "visible",
         }}
       >

@@ -290,3 +290,47 @@ describe("deterministic phone prop interaction", () => {
     expect(duringRelease.x).toBeLessThan(40);
   });
 });
+
+
+describe("Ink Motion locomotion integration", () => {
+  const base = {
+    pose: "standing" as const,
+    fps: FPS,
+    phase: 0.4,
+    progress: 0,
+    entrance: 1,
+    durationInFrames: 120,
+  };
+
+  it("keeps both feet above the ground and preserves rig segment lengths", () => {
+    for (const action of ["walking", "running"] as const) {
+      for (const frame of [0, 7, 15, 23, 31, 47, 63, 89]) {
+        const skeleton = stickSkeleton({ ...base, action, frame });
+        expect(skeleton.legs).toHaveLength(2);
+        for (const leg of skeleton.legs) {
+          expect(Math.hypot(leg.k.x - leg.h.x, leg.k.y - leg.h.y)).toBeCloseTo(68, 1);
+          expect(Math.hypot(leg.f.x - leg.k.x, leg.f.y - leg.k.y)).toBeCloseTo(62, 1);
+          expect(leg.f.y).toBeLessThanOrEqual(116.001);
+        }
+      }
+    }
+  });
+
+  it("produces the same locomotion skeleton when frames are evaluated out of order", () => {
+    const frames = [0, 5, 12, 19, 30, 44, 60, 75, 89, 110];
+    const run = (order: number[]) => {
+      const snapshots = new Map<number, string>();
+      for (const frame of order) {
+        snapshots.set(frame, JSON.stringify(stickSkeleton({
+          ...base,
+          action: "walking",
+          frame,
+          progress: frame / 119,
+        })));
+      }
+      return frames.map((frame) => snapshots.get(frame)).join("|");
+    };
+    expect(run([...frames].reverse())).toBe(run(frames));
+    expect(run([60, 0, 89, 12, 110, 5, 75, 19, 44, 30])).toBe(run(frames));
+  });
+});
