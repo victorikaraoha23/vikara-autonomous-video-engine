@@ -177,13 +177,13 @@ def test_character_phone_interaction_accepts_valid_timing():
                 "prop": "phone",
                 "hand": "right",
                 "grasp_at": 0.35,
-                "release_at": 0.82,
+                "release_at": 0.72,
                 "transition_seconds": 0.2,
             },
         }
     )
     assert character.prop_interaction.grasp_at == 0.35
-    assert character.prop_interaction.release_at == 0.82
+    assert character.prop_interaction.release_at == 0.72
 
 
 @pytest.mark.parametrize(
