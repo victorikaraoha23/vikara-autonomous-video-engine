@@ -5,7 +5,7 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
-from engine.animation.families import FALLBACK_FAMILY_NAMES
+from engine.animation.families import CharacterSpec, FALLBACK_FAMILY_NAMES
 from engine.animation.scene_spec import FALLBACK_SCENE_TYPES, BlenderScene, VideoSpec
 
 
@@ -126,3 +126,43 @@ def test_blender_fallback_accepts_every_declared_family(fallback_type):
         _blender(fallback_family=fallback_type)
     )
     assert scene.fallback_family == fallback_type
+
+
+
+def test_character_action_track_accepts_ordered_timed_cues():
+    character = CharacterSpec.model_validate(
+        {
+            "style": "stickman",
+            "action": "idle",
+            "action_track": [
+                {"at": 0.2, "action": "reaching", "pose": "sitting"},
+                {"at": 0.55, "action": "thinking", "transition_seconds": 0.24},
+                {"at": 0.8, "action": "hesitating"},
+            ],
+        }
+    )
+    assert [cue.at for cue in character.action_track] == [0.2, 0.55, 0.8]
+    assert character.action_track[1].transition_seconds == 0.24
+
+
+@pytest.mark.parametrize(
+    "track",
+    [
+        [{"at": 0.5, "action": "reaching"}, {"at": 0.5, "action": "thinking"}],
+        [{"at": 0.7, "action": "reaching"}, {"at": 0.4, "action": "thinking"}],
+    ],
+)
+def test_character_action_track_rejects_duplicate_or_unsorted_cues(track):
+    with pytest.raises(ValidationError):
+        CharacterSpec.model_validate({"action_track": track})
+
+
+def test_character_action_track_rejects_unsupported_action_and_excess_cues():
+    with pytest.raises(ValidationError):
+        CharacterSpec.model_validate(
+            {"action_track": [{"at": 0.2, "action": "teleporting"}]}
+        )
+    with pytest.raises(ValidationError):
+        CharacterSpec.model_validate(
+            {"action_track": [{"at": index / 13, "action": "idle"} for index in range(13)]}
+        )
