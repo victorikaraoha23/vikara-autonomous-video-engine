@@ -263,6 +263,18 @@ class MetricSpec(BaseModel):
     detail: str | None = Field(default=None, max_length=90)
 
 
+class CharacterActionCue(BaseModel):
+    """A deterministic action change at a normalized point in the scene."""
+
+    at: float = Field(ge=0.0, le=1.0)
+    action: Literal[
+        "idle", "walking", "running", "hesitating", "reaching", "turning",
+        "pointing", "presenting", "thinking", "celebrating",
+    ]
+    pose: Literal["standing", "sitting", "hunched"] | None = None
+    transition_seconds: float = Field(default=0.18, ge=0.0, le=0.75)
+
+
 class CharacterSpec(BaseModel):
     """A reusable character instance; the same archetype is the same person."""
 
@@ -290,6 +302,15 @@ class CharacterSpec(BaseModel):
         "semantic_insight",
     ] = "accent_primary"
     accented: bool = False
+    action_track: list[CharacterActionCue] = Field(default_factory=list, max_length=12)
+
+    @field_validator("action_track")
+    @classmethod
+    def validate_action_track(cls, cues: list[CharacterActionCue]) -> list[CharacterActionCue]:
+        positions = [cue.at for cue in cues]
+        if positions != sorted(positions) or len(positions) != len(set(positions)):
+            raise ValueError("action_track cue positions must be strictly increasing")
+        return cues
 
 
 class EnvironmentSpec(BaseModel):
