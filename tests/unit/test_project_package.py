@@ -129,3 +129,8 @@ def test_rejects_caption_format_extension_mismatch():
     }
     with pytest.raises(ProjectPackageError, match="Invalid project manifest"):
         validate_project_archive(make_archive(manifest=manifest))
+
+
+def test_rejects_bundled_node_modules():
+    with pytest.raises(ProjectPackageError, match="dependency directories"):
+        validate_project_archive(make_archive(extra={"node_modules/react/index.js": b"module.exports = {};"}))
