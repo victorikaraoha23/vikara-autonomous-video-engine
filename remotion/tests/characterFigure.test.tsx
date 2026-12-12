@@ -68,6 +68,32 @@ describe("CharacterFigure", () => {
     expect(hesitating).not.toEqual(idle);
   });
 
+  it("renders each new action differently from idle at the same frame", async () => {
+    const idle = await renderFigure({ action: "idle" as const, frame: 45 });
+    for (const action of [
+      "running",
+      "pointing",
+      "presenting",
+      "thinking",
+      "celebrating",
+    ] as const) {
+      const html = await renderFigure({ action, frame: 45 });
+      expect(html).not.toEqual(idle);
+    }
+  });
+
+  it("renders stickman differently from the flat cartoon at the same frame", async () => {
+    const flat = await renderFigure({ style: "flat_cartoon" as const, frame: 45 });
+    const stickman = await renderFigure({ style: "stickman" as const, frame: 45 });
+    expect(stickman).not.toEqual(flat);
+  });
+
+  it("keeps the stickman figure line-drawn on a transparent body", async () => {
+    const html = await renderFigure({ style: "stickman" as const, frame: 45 });
+    expect(html).toMatch(/<circle[^>]*fill="transparent"/);
+    expect(html).toMatch(/<path[^>]*fill="transparent"/);
+  });
+
   it("is deterministic for the same frame", async () => {
     const first = await renderFigure({ action: "walking" as const, frame: 20 });
     const second = await renderFigure({ action: "walking" as const, frame: 20 });

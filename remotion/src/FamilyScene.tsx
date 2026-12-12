@@ -11,7 +11,7 @@ import { CameraMove, DepthBackdrop, DirectedCamera } from "./components/camera";
 import { BackgroundActionLayer, LightingOverlay } from "./components/lighting";
 import { colorTreatmentFilter, framingTransform, resolveShotExecution, type ShotExecution } from "./lib/shotContract";
 import type { ShotPlan } from "./lib/shotPlan";
-import { CharacterFigure, SceneProp, type CharacterAction, type CharacterArchetype, type CharacterPose } from "./components/characters";
+import { CharacterFigure, SceneProp, type CharacterAction, type CharacterArchetype, type CharacterPose, type CharacterStyle } from "./components/characters";
 import { EnvironmentView, type EnvironmentKind, type EnvironmentMotion } from "./components/environments";
 import { SceneTransition, type TransitionName } from "./components/transitions";
 import { GsapReveal } from "./components/choreography";
@@ -215,6 +215,7 @@ function FamilyBody({
             <CharacterFigure
               seed={String(scene.scene_id)}
               archetype={String(character.archetype ?? "figure") as CharacterArchetype}
+              style={String(character.style ?? "flat_cartoon") as CharacterStyle}
               pose={String(character.pose ?? "standing") as CharacterPose}
               action={characterAction as CharacterAction}
               accentRole={(character.accent_role ?? "accent_primary") as never}

@@ -1,0 +1,47 @@
+# Stickman explainer style guide
+
+How the engine produces stickman animated explainer videos, and the research-backed content rules the director should follow.
+
+## Why stickman explainers work
+
+- **The look is the brand.** A circle head and five ink lines are recognizable from a single frame; the same figure carries psychology, money, history, and "why does this happen" topics across an entire channel.
+- **Dual coding.** Narration + a drawing that appears with it process through separate channels; whiteboard-style sequential reveal measurably outperforms talking-head delivery for recall.
+- **Cognitive load.** One new visual element per beat respects working-memory limits; a fully rendered scene appearing at once forces the viewer to scan.
+- **Cheap to produce, hard to fake personality.** The minimal art puts all the weight on writing, timing, and posing — which is exactly what the engine can control deterministically.
+
+## Visual rules (renderer contract)
+
+1. **One visual idea per scene.** A stickman scene shows one concept: one character in one meaningful pose, at most one prop. Never decorate.
+2. **Ink-line figures.** `style: "stickman"` renders the character as thin ink strokes on a transparent body — circle head, line limbs, visible contact shadow. Keep the style consistent across the whole video; mixing styles reads as different channels.
+3. **Poses carry the meaning.** Available actions map to story functions:
+   - `idle` — neutral presence, listening
+   - `walking` — moving through a process or transition
+   - `running` — urgency, escape, chasing a deadline
+   - `hesitating` — avoidance, fear, the moment before a decision
+   - `reaching` — temptation, desire, trying to grab something
+   - `turning` — noticing, changing direction, looking back
+   - `pointing` — directing the viewer's attention at the concept
+   - `presenting` — introducing or showing the idea
+   - `thinking` — weighing options, the realization forming
+   - `celebrating` — payoff, relief, victory
+4. **Single-frame metaphors beat animation.** A figure feeding coins into a broken vending machine explains the sunk-cost fallacy in one picture. Choose props and environments that make the point in a still.
+5. **Archetype consistency.** The same `archetype` is the same person in every scene; `shadow` is the anxious self, `outline` is memory or absence.
+
+## Narration and pacing rules (director contract)
+
+1. **130–150 words per minute.** Slower than conversational video, because the viewer splits attention between the narration and the drawing. The audio stage's scene-slot sync enforces the timing mechanically.
+2. **One sentence = one drawable visual concept.** Every narration line must map to exactly one scene. If a sentence has two ideas, it is two scenes.
+3. **Narration adds context; it never restates the picture.** "This is a stickman hesitating at a door" is a failed line. The picture shows the hesitation; the narration explains what it costs.
+4. **Word budget.** ~150–300 words for a 60–90 second explainer; roughly 25–40 words per 15-second scene at the 140 wpm pace.
+5. **Cut the middle, not the hook or the CTA.** When a script runs long, compress the explanation section; the opening hook and closing question are untouchable.
+6. **Strategic pauses.** Leave a beat of silence after a reveal so the drawing registers — intentional silence in `audio_events` is correct.
+
+## Format notes
+
+- **Vertical (1080×1920) shorts:** gag-per-scene structure — setup, escalation, punchline, end on a question to the viewer. Scene budget 2–4 seconds each.
+- **Long explainers:** one drawing per narration beat, sequential reveal, 4+ minutes; the beat vocabulary and storyboard gate already enforce per-beat coverage.
+- **Thumbnail/channel identity:** the same stickman cutout reused across renders is what makes the channel look like one thing.
+
+## Engine usage
+
+Set `"style": "stickman"` on each `character` in `character_scene` specs (or let the director choose it and keep it consistent). The shot-plan subject-action keyword resolver accepts the full action vocabulary, so free-text direction like "sprints toward the exit" or "ponders the choice" resolves to `running` / `thinking` and renders as real poses.

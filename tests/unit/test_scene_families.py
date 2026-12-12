@@ -271,9 +271,48 @@ class TestCharacterScene:
         scene = CharacterScene.model_validate(character_scene())
         assert scene.character.archetype == "shadow"
         assert scene.character.action == "hesitating"
+        assert scene.character.style == "flat_cartoon"
         assert scene.environment is not None
         assert scene.environment.kind == "corridor"
         assert scene.prop == "door"
+
+    @pytest.mark.parametrize(
+        "action",
+        [
+            "idle",
+            "walking",
+            "running",
+            "hesitating",
+            "reaching",
+            "turning",
+            "pointing",
+            "presenting",
+            "thinking",
+            "celebrating",
+        ],
+    )
+    def test_action_vocabulary(self, action: str) -> None:
+        payload = character_scene()
+        payload["character"]["action"] = action
+        scene = CharacterScene.model_validate(payload)
+        assert scene.character.action == action
+
+    @pytest.mark.parametrize("style", ["flat_cartoon", "stickman"])
+    def test_style_vocabulary(self, style: str) -> None:
+        payload = character_scene()
+        payload["character"]["style"] = style
+        scene = CharacterScene.model_validate(payload)
+        assert scene.character.style == style
+
+    def test_rejects_unknown_style_and_action(self) -> None:
+        payload = character_scene()
+        payload["character"]["style"] = "sketchy"
+        with pytest.raises(ValueError):
+            CharacterScene.model_validate(payload)
+        payload = character_scene()
+        payload["character"]["action"] = "backflipping"
+        with pytest.raises(ValueError):
+            CharacterScene.model_validate(payload)
 
     def test_defaults(self) -> None:
         scene = CharacterScene.model_validate(
