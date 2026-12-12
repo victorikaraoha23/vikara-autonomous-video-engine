@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { gsap } from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import brandTokens from "../src/brand/loop_lore.v1.json";
+import { stickSkeletonWithTrack } from "../src/components/characters";
 import {
   createPausedTimeline,
   frameToSeconds,
@@ -195,5 +196,45 @@ describe("timeline cleanup", () => {
     expect(gsap.globalTimeline.getChildren(true, true, false).length).toBe(baseline + 25);
     timelines.forEach((tl) => tl.kill());
     expect(gsap.globalTimeline.getChildren(true, true, false).length).toBe(baseline);
+  });
+});
+
+
+describe("timed character action tracks", () => {
+  const base = {
+    action: "idle" as const,
+    pose: "sitting" as const,
+    fps: FPS,
+    phase: 0.4,
+    entrance: 1,
+    durationInFrames: 90,
+  };
+  const track = [
+    { at: 0.2, action: "reaching" as const, transition_seconds: 0.3 },
+    { at: 0.6, action: "thinking" as const, pose: "hunched" as const, transition_seconds: 0.2 },
+  ];
+
+  it("changes actions at normalized scene times and blends the transition window", () => {
+    const before = stickSkeletonWithTrack({ ...base, frame: 10, progress: 10 / 89 });
+    const during = stickSkeletonWithTrack({ ...base, frame: 20, progress: 20 / 89 }, track);
+    const after = stickSkeletonWithTrack({ ...base, frame: 40, progress: 40 / 89 }, track);
+    expect(before.arms[1].h.x).not.toBe(during.arms[1].h.x);
+    expect(after.arms[1].h.x).not.toBe(during.arms[1].h.x);
+  });
+
+  it("produces identical skeletons regardless of frame seek order", () => {
+    const frames = [0, 18, 20, 25, 40, 54, 60, 75, 89];
+    const run = (order: number[]) => {
+      const snapshots = new Map<number, string>();
+      for (const frame of order) {
+        const skeleton = stickSkeletonWithTrack(
+          { ...base, frame, progress: frame / 89 },
+          track,
+        );
+        snapshots.set(frame, JSON.stringify(skeleton));
+      }
+      return frames.map((frame) => snapshots.get(frame)).join("|");
+    };
+    expect(run([...frames].reverse())).toBe(run(frames));
   });
 });
