@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import re
 import stat
 import zipfile
@@ -14,7 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 500 * 1024 * 1024
 MAX_FILE_BYTES = 100 * 1024 * 1024
+MAX_MANIFEST_BYTES = 1024 * 1024
 MAX_FILES = 500
+MAX_ENTRIES = 1000
 MAX_COMPRESSION_RATIO = 100
 ALLOWED_EXTENSIONS = {
     ".ts", ".tsx", ".js", ".jsx", ".json", ".css", ".svg",
@@ -62,8 +65,7 @@ class ProjectRenderSettings(BaseModel):
 
     @model_validator(mode="after")
     def validate_duration(self) -> ProjectRenderSettings:
-        duration = self.duration_in_frames / self.fps
-        if duration > 3600:
+        if self.duration_in_frames / self.fps > 3600:
             raise ValueError("Project duration cannot exceed 60 minutes")
         return self
 
@@ -99,8 +101,6 @@ class ProjectManifest(BaseModel):
 
 
 class ValidatedProjectPackage(BaseModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
     manifest: ProjectManifest
     archive_sha256: str
     files: tuple[str, ...]
@@ -110,11 +110,14 @@ class ValidatedProjectPackage(BaseModel):
 def _validate_relative_path(value: str) -> str:
     if not value or "\\" in value or value.startswith("/"):
         raise ProjectPackageError(f"Invalid package path: {value!r}")
-    path = PurePosixPath(value)
-    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+    raw_parts = value.split("/")
+    if any(part in {"", ".", ".."} for part in raw_parts):
         raise ProjectPackageError(f"Invalid package path: {value!r}")
-    if ":" in path.parts[0] or any(part.startswith(".") for part in path.parts):
-        raise ProjectPackageError(f"Hidden or drive-qualified paths are not allowed: {value!r}")
+    path = PurePosixPath(value)
+    if path.is_absolute() or ":" in raw_parts[0]:
+        raise ProjectPackageError(f"Absolute or drive-qualified path is not allowed: {value!r}")
+    if any(part.startswith(".") for part in raw_parts):
+        raise ProjectPackageError(f"Hidden paths are not allowed: {value!r}")
     if path.name.lower() in FORBIDDEN_NAMES:
         raise ProjectPackageError(f"Package-controlled dependency/runtime file is forbidden: {value!r}")
     if path.suffix.lower() not in ALLOWED_EXTENSIONS:
@@ -137,22 +140,37 @@ def validate_project_archive(archive: bytes) -> ValidatedProjectPackage:
 
     with zipped:
         infos = zipped.infolist()
-        files = [info for info in infos if not info.is_dir()]
-        if len(files) > MAX_FILES:
-            raise ProjectPackageError(f"Project contains more than {MAX_FILES} files")
+        if len(infos) > MAX_ENTRIES:
+            raise ProjectPackageError(f"Project contains more than {MAX_ENTRIES} ZIP entries")
 
         seen: set[str] = set()
-        total_uncompressed = 0
         file_sizes: dict[str, int] = {}
-        for info in files:
+        total_uncompressed = 0
+        file_count = 0
+
+        for info in infos:
+            is_directory = info.is_dir()
+            raw_name = info.filename[:-1] if is_directory and info.filename.endswith("/") else info.filename
+            if not raw_name:
+                raise ProjectPackageError("ZIP contains an empty path")
+            raw_parts = raw_name.split("/")
+            if any(part in {"", ".", ".."} for part in raw_parts):
+                raise ProjectPackageError(f"Invalid archive path: {info.filename!r}")
+            if any(part.startswith(".") for part in raw_parts):
+                raise ProjectPackageError(f"Hidden paths are not allowed: {info.filename!r}")
+
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise ProjectPackageError(f"Symbolic links are not allowed: {info.filename}")
+            if is_directory:
+                continue
+
             name = _validate_relative_path(info.filename)
             if name in seen:
                 raise ProjectPackageError(f"Duplicate archive path: {name}")
             seen.add(name)
+            file_count += 1
 
-            mode = (info.external_attr >> 16) & 0xFFFF
-            if stat.S_ISLNK(mode):
-                raise ProjectPackageError(f"Symbolic links are not allowed: {name}")
             if info.flag_bits & 0x1:
                 raise ProjectPackageError(f"Encrypted ZIP entries are not allowed: {name}")
             if info.file_size > MAX_FILE_BYTES:
@@ -166,16 +184,19 @@ def validate_project_archive(archive: bytes) -> ValidatedProjectPackage:
                 raise ProjectPackageError(f"Suspicious compression ratio: {name}")
             file_sizes[name] = info.file_size
 
+        if file_count > MAX_FILES:
+            raise ProjectPackageError(f"Project contains more than {MAX_FILES} files")
         if "manifest.json" not in seen:
             raise ProjectPackageError("Project archive must contain manifest.json")
+        if file_sizes["manifest.json"] > MAX_MANIFEST_BYTES:
+            raise ProjectPackageError("manifest.json exceeds the 1 MiB limit")
         if "src/index.ts" not in seen and "src/index.tsx" not in seen:
             raise ProjectPackageError("Project archive must contain src/index.ts or src/index.tsx")
 
         try:
-            import json
             manifest_data = json.loads(zipped.read("manifest.json"))
             manifest = ProjectManifest.model_validate(manifest_data)
-        except (ValueError, UnicodeDecodeError) as exc:
+        except (ValueError, UnicodeDecodeError, RuntimeError, zipfile.BadZipFile) as exc:
             raise ProjectPackageError(f"Invalid project manifest: {exc}") from exc
 
         required_paths = {manifest.entry_point}
@@ -187,9 +208,6 @@ def validate_project_archive(archive: bytes) -> ValidatedProjectPackage:
             normalized = _validate_relative_path(path)
             if normalized not in seen:
                 raise ProjectPackageError(f"Manifest references missing package file: {normalized}")
-
-        if manifest.entry_point not in seen:
-            raise ProjectPackageError("Manifest entry_point is missing from the archive")
 
         return ValidatedProjectPackage(
             manifest=manifest,
