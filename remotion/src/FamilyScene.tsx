@@ -11,7 +11,7 @@ import { CameraMove, DepthBackdrop, DirectedCamera } from "./components/camera";
 import { BackgroundActionLayer, LightingOverlay } from "./components/lighting";
 import { colorTreatmentFilter, framingTransform, resolveShotExecution, type ShotExecution } from "./lib/shotContract";
 import type { ShotPlan } from "./lib/shotPlan";
-import { CharacterFigure, GroundLine, SceneProp, SpeechBubble, StickEnsemble, type CharacterAction, type CharacterActionCue, type CharacterArchetype, type CharacterPose, type CharacterStyle, type StickMember } from "./components/characters";
+import { CharacterFigure, GroundLine, SceneProp, SpeechBubble, StickEnsemble, type CharacterAction, type CharacterActionCue, type CharacterArchetype, type CharacterPose, type CharacterPropInteraction, type CharacterStyle, type StickMember } from "./components/characters";
 import { EnvironmentView, type EnvironmentKind, type EnvironmentMotion } from "./components/environments";
 import { SceneTransition, type TransitionName } from "./components/transitions";
 import { GsapReveal } from "./components/choreography";
@@ -296,6 +296,7 @@ function FamilyBody({
                 pose={String(character.pose ?? "standing") as CharacterPose}
                 action={characterAction as CharacterAction}
                 actionTrack={(character.action_track as unknown as CharacterActionCue[] | undefined) ?? []}
+                propInteraction={character.prop_interaction as unknown as CharacterPropInteraction | undefined}
                 accentRole={(character.accent_role ?? "accent_primary") as never}
                 accented={(character.accented as unknown) === true}
               />
