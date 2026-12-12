@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { gsap } from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import brandTokens from "../src/brand/loop_lore.v1.json";
-import { stickSkeletonWithTrack } from "../src/components/characters";
+import { resolvePhoneAnchor, stickSkeleton, stickSkeletonWithTrack } from "../src/components/characters";
 import {
   createPausedTimeline,
   frameToSeconds,
@@ -237,5 +237,56 @@ describe("timed character action tracks", () => {
       return frames.map((frame) => snapshots.get(frame)).join("|");
     };
     expect(run([...frames].reverse())).toBe(run(frames));
+  });
+});
+
+
+
+describe("deterministic phone prop interaction", () => {
+  const interaction = {
+    prop: "phone" as const,
+    hand: "right" as const,
+    grasp_at: 0.2,
+    release_at: 0.7,
+    transition_seconds: 0.2,
+  };
+
+  const skeletonAt = (x: number, y: number) => {
+    const base = stickSkeleton({
+      action: "idle",
+      pose: "sitting",
+      frame: 0,
+      fps: FPS,
+      phase: 0,
+      progress: 0,
+      entrance: 1,
+    });
+    return {
+      ...base,
+      arms: base.arms.map((arm) =>
+        arm.side === 1 ? { ...arm, h: { x, y } } : arm,
+      ),
+    };
+  };
+
+  it("keeps the phone on the desk before grasp and after release", () => {
+    const skeleton = skeletonAt(40, -90);
+    expect(resolvePhoneAnchor(skeleton, interaction, 0.1, FPS, 91)).toEqual({ x: -118, y: -102 });
+    expect(resolvePhoneAnchor(skeleton, interaction, 0.9, FPS, 91)).toEqual({ x: -118, y: -102 });
+  });
+
+  it("attaches the phone to the right hand while held", () => {
+    expect(resolvePhoneAnchor(skeletonAt(40, -90), interaction, 0.4, FPS, 91)).toEqual({ x: 40, y: -90 });
+    expect(resolvePhoneAnchor(skeletonAt(80, -50), interaction, 0.5, FPS, 91)).toEqual({ x: 80, y: -50 });
+  });
+
+  it("moves the phone continuously through grasp and release windows", () => {
+    const skeleton = skeletonAt(40, -90);
+    const duringGrasp = resolvePhoneAnchor(skeleton, interaction, 0.23, FPS, 91);
+    const duringRelease = resolvePhoneAnchor(skeleton, interaction, 0.73, FPS, 91);
+    expect(duringGrasp.x).toBeGreaterThan(-118);
+    expect(duringGrasp.x).toBeLessThan(40);
+    expect(duringRelease.x).toBeGreaterThan(-118);
+    expect(duringRelease.x).toBeLessThan(40);
   });
 });

@@ -332,6 +332,37 @@ class TestCharacterScene:
         with pytest.raises(ValueError):
             CharacterScene.model_validate(payload)
 
+    def test_phone_interaction_is_valid_for_single_stickman(self) -> None:
+        payload = character_scene()
+        payload["character"]["style"] = "stickman"
+        payload["character"]["prop_interaction"] = {
+            "prop": "phone",
+            "hand": "right",
+            "grasp_at": 0.3,
+            "release_at": 0.75,
+            "transition_seconds": 0.2,
+        }
+        scene = CharacterScene.model_validate(payload)
+        assert scene.character.prop_interaction is not None
+
+    def test_phone_interaction_rejects_ensemble_scenes(self) -> None:
+        payload = character_scene(
+            characters=[
+                {
+                    "style": "stickman",
+                    "stage_position": "left",
+                    "prop_interaction": {
+                        "grasp_at": 0.3,
+                        "release_at": 0.75,
+                        "transition_seconds": 0.2,
+                    },
+                },
+                {"style": "stickman", "stage_position": "right"},
+            ]
+        )
+        with pytest.raises(ValidationError, match="single character scene"):
+            CharacterScene.model_validate(payload)
+
     def test_ensemble_with_unique_stage_positions(self) -> None:
         payload = character_scene(
             characters=[

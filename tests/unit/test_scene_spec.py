@@ -88,7 +88,6 @@ def test_rejects_bad_color():
         BlenderScene.model_validate(_blender(objects=[{"asset_id": "o", "color_role": "hot_pink"}]))
 
 
-
 def test_legacy_raw_blender_colors_do_not_override_brand_roles():
     scene = BlenderScene.model_validate(
         _blender(
@@ -128,7 +127,6 @@ def test_blender_fallback_accepts_every_declared_family(fallback_type):
     assert scene.fallback_family == fallback_type
 
 
-
 def test_character_action_track_accepts_ordered_timed_cues():
     character = CharacterSpec.model_validate(
         {
@@ -165,4 +163,49 @@ def test_character_action_track_rejects_unsupported_action_and_excess_cues():
     with pytest.raises(ValidationError):
         CharacterSpec.model_validate(
             {"action_track": [{"at": index / 13, "action": "idle"} for index in range(13)]}
+        )
+
+
+def test_character_phone_interaction_accepts_valid_timing():
+    character = CharacterSpec.model_validate(
+        {
+            "style": "stickman",
+            "prop_interaction": {
+                "prop": "phone",
+                "hand": "right",
+                "grasp_at": 0.35,
+                "release_at": 0.72,
+                "transition_seconds": 0.2,
+            },
+        }
+    )
+    assert character.prop_interaction.grasp_at == 0.35
+    assert character.prop_interaction.release_at == 0.72
+
+
+@pytest.mark.parametrize(
+    "interaction",
+    [
+        {"grasp_at": 0.8, "release_at": 0.4},
+        {"grasp_at": 0.3, "release_at": 0.4, "transition_seconds": 0.2},
+        {"grasp_at": 0.3, "release_at": 0.9, "transition_seconds": 0.2},
+    ],
+)
+def test_character_phone_interaction_rejects_invalid_timing(interaction):
+    with pytest.raises(ValidationError):
+        CharacterSpec.model_validate(
+            {"style": "stickman", "prop_interaction": interaction}
+        )
+
+
+def test_character_phone_interaction_requires_stickman():
+    with pytest.raises(ValidationError, match="requires a stickman"):
+        CharacterSpec.model_validate(
+            {
+                "style": "flat_cartoon",
+                "prop_interaction": {
+                    "grasp_at": 0.3,
+                    "release_at": 0.6,
+                },
+            }
         )

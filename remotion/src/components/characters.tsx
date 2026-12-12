@@ -18,6 +18,14 @@ export type CharacterAction =
   | "thinking"
   | "celebrating";
 
+export type CharacterPropInteraction = {
+  prop: "phone";
+  hand: "right";
+  grasp_at: number;
+  release_at: number;
+  transition_seconds?: number;
+};
+
 const DEG = Math.PI / 180;
 
 export type Pt = { x: number; y: number };
@@ -311,6 +319,36 @@ export function toWorld(s: StickSkeleton, xC: number, groundY: number, scale: nu
   };
 }
 
+export function resolvePhoneAnchor(
+  skeleton: StickSkeleton,
+  interaction: CharacterPropInteraction,
+  progress: number,
+  fps: number,
+  durationInFrames: number,
+): Pt {
+  const hand = skeleton.arms.find((arm) => arm.side === 1)?.h ?? skeleton.armRoot;
+  const rest: Pt = { x: -118, y: -102 };
+  const transition = Math.max(
+    0.001,
+    (interaction.transition_seconds ?? 0.24) * fps / Math.max(1, durationInFrames - 1),
+  );
+  const smooth = (value: number) => {
+    const t = Math.max(0, Math.min(1, value));
+    return t * t * (3 - 2 * t);
+  };
+  if (progress < interaction.grasp_at) return rest;
+  if (progress < interaction.grasp_at + transition) {
+    const t = smooth((progress - interaction.grasp_at) / transition);
+    return { x: rest.x + (hand.x - rest.x) * t, y: rest.y + (hand.y - rest.y) * t };
+  }
+  if (progress < interaction.release_at) return hand;
+  if (progress < interaction.release_at + transition) {
+    const t = smooth((progress - interaction.release_at) / transition);
+    return { x: hand.x + (rest.x - hand.x) * t, y: hand.y + (rest.y - hand.y) * t };
+  }
+  return rest;
+}
+
 export const StickInk: React.FC<{
   skeleton: StickSkeleton;
   stroke: string;
@@ -318,8 +356,18 @@ export const StickInk: React.FC<{
   hose: number;
   shadowColor: string;
   shadowOpacity: number;
-}> = ({ skeleton, stroke, headFill, hose, shadowColor, shadowOpacity }) => {
+  propInteraction?: CharacterPropInteraction;
+  progress?: number;
+  fps?: number;
+  durationInFrames?: number;
+}> = ({
+  skeleton, stroke, headFill, hose, shadowColor, shadowOpacity,
+  propInteraction, progress = 0, fps = 30, durationInFrames = 90,
+}) => {
   const { hip, neck, spineCtrl, headC, headR, armRoot, legRoot, arms, legs, groundY } = skeleton;
+  const phone = propInteraction
+    ? resolvePhoneAnchor(skeleton, propInteraction, progress, fps, durationInFrames)
+    : null;
   return (
     <>
       <ellipse
@@ -341,6 +389,12 @@ export const StickInk: React.FC<{
           strokeLinecap="round"
         />
       ))}
+      {propInteraction ? (
+        <>
+          <path d="M -174 -78 L -54 -78" stroke={color("text_secondary")} strokeWidth="4" strokeLinecap="round" opacity="0.75" />
+          <path d="M -164 -78 L -164 -24 M -64 -78 L -64 -24" stroke={color("text_secondary")} strokeWidth="4" strokeLinecap="round" opacity="0.55" />
+        </>
+      ) : null}
       {arms.map((a) => (
         <path
           key={`arm-${a.side}`}
@@ -351,6 +405,14 @@ export const StickInk: React.FC<{
           strokeLinecap="round"
         />
       ))}
+      {phone ? (
+        <g transform={`translate(${r2(phone.x)} ${r2(phone.y)}) rotate(-8)`}>
+          <rect x="-14" y="-25" width="28" height="50" rx="5" fill={color("background_ink")} stroke={color("accent_primary")} strokeWidth="3" />
+          <rect x="-10" y="-17" width="20" height="33" rx="2" fill={color("background_base")} />
+          <path d="M -4 -21 L 4 -21" stroke={color("text_secondary")} strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="0" cy="20" r="1.8" fill={color("accent_primary")} />
+        </g>
+      ) : null}
       <circle cx={headC.x} cy={headC.y} r={headR} fill={headFill} stroke={stroke} strokeWidth={hose} />
     </>
   );
@@ -363,6 +425,7 @@ export const CharacterFigure: React.FC<{
   pose?: CharacterPose;
   action?: CharacterAction;
   actionTrack?: CharacterActionCue[];
+  propInteraction?: CharacterPropInteraction;
   accentRole?: ColorRole;
   accented?: boolean;
   scale?: number;
@@ -373,6 +436,7 @@ export const CharacterFigure: React.FC<{
   pose = "standing",
   action = "idle",
   actionTrack = [],
+  propInteraction,
   accentRole = "accent_primary",
   accented = false,
   scale = 1,
@@ -439,6 +503,10 @@ export const CharacterFigure: React.FC<{
             hose={hose}
             shadowColor={archetype === "shadow" ? accent : color("background_ink")}
             shadowOpacity={archetype === "shadow" ? 0.16 * pop : 0.3 * pop}
+            propInteraction={propInteraction}
+            progress={progress}
+            fps={fps}
+            durationInFrames={durationInFrames}
           />
         </g>
       </svg>

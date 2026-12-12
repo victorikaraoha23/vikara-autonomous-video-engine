@@ -78,6 +78,13 @@ def get_capabilities(_: None = Depends(require_api_key)) -> dict:
             "timed_action_tracks": True,
             "max_action_cues_per_character": 12,
             "action_cue_transition_seconds": {"min": 0.0, "max": 0.75, "default": 0.18},
+            "prop_interactions": {
+                "supported": ["phone"],
+                "hands": ["right"],
+                "phases": ["rest", "grasp", "hold", "release"],
+                "timing": "normalized_scene_progress",
+                "max_per_character": 1,
+            },
         },
         "documentary_figures": {
             "actions": _literal_values(DocumentaryFigure, "action"),
