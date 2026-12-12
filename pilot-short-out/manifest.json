@@ -1,6 +1,6 @@
 {
   "output_file": "/workspace/github__victorikaraoha23__vikara-autonomous-video-engine/pilot-doc-out/final.mp4",
-  "output_checksum": "5f468a46dc78ae77e6afa6a0f82c14cf1989ccfa737916b8e364d8764cb680ee",
+  "output_checksum": "592ec775679597626ae4eca7ffcee40f848435f2d9d4a3a9b83644e829a7aa6f",
   "thumbnail": "/workspace/github__victorikaraoha23__vikara-autonomous-video-engine/pilot-doc-out/thumbnail.jpg",
   "renderer_version": "pipeline-1",
   "audio_muxed": true,
@@ -99,7 +99,7 @@
     ]
   },
   "probed": {
-    "duration_seconds": 96.0,
+    "duration_seconds": 77.934,
     "width": 1080,
     "height": 1920,
     "fps": 30.0,
