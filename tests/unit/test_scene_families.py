@@ -368,6 +368,72 @@ class TestCharacterScene:
         )
         assert scene.character.stage_position == "center"
 
+    def test_accented_flags_the_one_figure(self) -> None:
+        payload = character_scene()
+        payload["character"]["accented"] = True
+        scene = CharacterScene.model_validate(payload)
+        assert scene.character.accented is True
+        scene = CharacterScene.model_validate(
+            character_scene(
+                characters=[
+                    {"stage_position": "left", "accented": True},
+                    {"stage_position": "right"},
+                ]
+            )
+        )
+        assert scene.characters[0].accented is True
+
+    def test_rejects_two_accented_figures(self) -> None:
+        with pytest.raises(ValueError, match="one accent"):
+            CharacterScene.model_validate(
+                character_scene(
+                    characters=[
+                        {"stage_position": "left", "accented": True},
+                        {"stage_position": "right", "accented": True},
+                    ]
+                )
+            )
+
+    def test_staging_moves_default_off(self) -> None:
+        scene = CharacterScene.model_validate(
+            {"scene_id": "scene_020", "duration_seconds": 3.0}
+        )
+        assert scene.system_line is False
+        assert scene.joined_hands is False
+        assert scene.accent_pulse is False
+
+    def test_joined_hands_needs_two_stickman_figures(self) -> None:
+        with pytest.raises(ValueError, match="at least two"):
+            CharacterScene.model_validate(character_scene(joined_hands=True))
+        with pytest.raises(ValueError, match="stickman"):
+            CharacterScene.model_validate(
+                character_scene(
+                    characters=[
+                        {"stage_position": "left"},
+                        {"stage_position": "right"},
+                    ],
+                    joined_hands=True,
+                )
+            )
+        scene = CharacterScene.model_validate(
+            character_scene(
+                characters=[
+                    {"stage_position": "left", "style": "stickman"},
+                    {"stage_position": "right", "style": "stickman"},
+                ],
+                joined_hands=True,
+            )
+        )
+        assert scene.joined_hands is True
+
+    def test_accent_pulse_requires_system_line(self) -> None:
+        with pytest.raises(ValueError, match="system_line"):
+            CharacterScene.model_validate(character_scene(accent_pulse=True))
+        scene = CharacterScene.model_validate(
+            character_scene(system_line=True, accent_pulse=True)
+        )
+        assert scene.accent_pulse is True
+
     def test_defaults(self) -> None:
         scene = CharacterScene.model_validate(
             {"scene_id": "scene_020", "duration_seconds": 3.0}

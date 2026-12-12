@@ -78,3 +78,30 @@ print(result["probed"])
 print(run_technical_qa(plan.spec, out, audio_manifest=manifest)["passed"])
 PYEOF
 ```
+
+## Opuscar merge: figure invariants
+
+The stickman rig now follows the lemo-opuscar Stick-figure Explainer style
+invariants, merged with the Loop Lore dark theme (paper maps to
+background_base, ink to text_primary, the one accent to accent_primary):
+
+- One curve per limb: every limb is a single quadratic curve with the joint
+  as control point (bend k = 0.8); polyline limbs are gone.
+- Even hose weight: one line weight per figure (8 units at full size, clamped
+  while popping in); the head ring shares it.
+- Head never detaches: the head rotates about the neck only.
+- Pop-in spring: figures grow out of the ground with a damped spring (~18%
+  overshoot), line weight growing with the figure.
+- One accent, one meaning: CharacterSpec.accented gives a figure a solid
+  accent head; max one per scene (model-validated).
+- System line: CharacterScene.system_line stands the cast on a ground line.
+- Joined hands: CharacterScene.joined_hands (stickman only, 2+ figures)
+  clasps adjacent hands; the two control points are rotated onto one line
+  through the clasp so the arms draw as one tangent-continuous hose.
+- Accent pulse: CharacterScene.accent_pulse (requires system_line) runs the
+  accent along the ground line with a round front; each figure hops as it
+  passes.
+
+Stickman ensembles render on one shared canvas (StickEnsemble) so clasps and
+pulses cross figure boundaries; flat-cartoon ensembles keep per-figure
+rendering.
