@@ -26,7 +26,7 @@ ALLOWED_EXTENSIONS = {
     ".wav", ".mp3", ".m4a", ".aac", ".ogg",
     ".srt", ".vtt",
 }
-FORBIDDEN_NAMES = {
+FORBIDDEN_PATH_PARTS = {"node_modules", ".git", "__pycache__"}\nFORBIDDEN_NAMES = {
     "package.json", "package-lock.json", "npm-shrinkwrap.json",
     "yarn.lock", "pnpm-lock.yaml", "dockerfile", "docker-compose.yml",
 }
