@@ -456,6 +456,36 @@ export const StickInk: React.FC<{
   );
 };
 
+function locomotionTravel(
+  action: CharacterAction,
+  track: CharacterActionCue[],
+  progress: number,
+  durationInFrames: number,
+  fps: number,
+): number {
+  if (durationInFrames <= 1) return 0;
+  const end = Math.max(0, Math.min(1, progress));
+  const speed = (current: CharacterAction) =>
+    current === "walking" ? WALK_INK_GAIT.speed :
+    current === "running" ? RUN_INK_GAIT.speed : 0;
+  let cursor = 0;
+  let current = action;
+  let distance = 0;
+  for (const cue of track) {
+    const segmentEnd = Math.min(end, cue.at);
+    if (segmentEnd > cursor) {
+      distance += (segmentEnd - cursor) * (durationInFrames - 1) / fps * speed(current);
+    }
+    if (cue.at >= end) return distance;
+    cursor = cue.at;
+    current = cue.action;
+  }
+  if (end > cursor) {
+    distance += (end - cursor) * (durationInFrames - 1) / fps * speed(current);
+  }
+  return distance;
+}
+
 export const CharacterFigure: React.FC<{
   seed?: string;
   archetype?: CharacterArchetype;
@@ -526,7 +556,7 @@ export const CharacterFigure: React.FC<{
         height={420 * scale}
         viewBox="-170 -260 340 420"
         style={{
-          transform: `translateX(${r2((frame / fps) * ((action === "walking" || action === "running") ? (action === "running" ? RUN_INK_GAIT.speed : WALK_INK_GAIT.speed) : 0))}px) scaleX(${action === "turning" ? 1 - Math.min(1, progress / 0.35) * 0.55 : 1})`,
+          transform: `translateX(${r2(locomotionTravel(action, actionTrack, progress, durationInFrames, fps))}px) scaleX(${action === "turning" ? 1 - Math.min(1, progress / 0.35) * 0.55 : 1})`,
           overflow: "visible",
         }}
       >
