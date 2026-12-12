@@ -1,7 +1,7 @@
 import React from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
-import { brand, color, type ColorRole } from "../brand/tokens";
-import { entranceProgress, seededFloats } from "../lib/motion";
+import { brand, color, fontStack, type ColorRole } from "../brand/tokens";
+import { easing, entranceProgress, seededFloats } from "../lib/motion";
 
 export type CharacterArchetype = "figure" | "shadow" | "outline";
 export type CharacterStyle = "flat_cartoon" | "stickman";
@@ -311,6 +311,68 @@ export const CharacterFigure: React.FC<{
         />
       ) : null}
     </svg>
+  );
+};
+
+export const SpeechBubble: React.FC<{
+  text: string;
+  accentRole?: ColorRole;
+  delayFrames?: number;
+  scale?: number;
+}> = ({ text, accentRole = "accent_primary", delayFrames = 0, scale = 1 }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const accent = color(accentRole);
+  const local = Math.max(0, frame - delayFrames);
+  const pop = Math.min(1, local / (fps * 0.28));
+  const eased = easing("entrance")(pop);
+  const settle = Math.sin(pop * Math.PI) * 0.08;
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        transform: `scale(${(0.55 + 0.45 * eased + settle) * scale})`,
+        transformOrigin: "bottom center",
+        opacity: Math.min(1, pop * 2),
+      }}
+    >
+      <div
+        style={{
+          background: color("surface_light"),
+          color: color("text_on_light"),
+          border: `3px solid ${accent}`,
+          borderRadius: 26,
+          padding: "20px 34px",
+          fontFamily: fontStack(brand.typography.display),
+          fontWeight: brand.typography.weights.heading,
+          fontSize: brand.typography.scale.body,
+          lineHeight: 1.25,
+          textAlign: "center",
+          maxWidth: 560,
+        }}
+      >
+        {text}
+      </div>
+      <svg
+        width={44}
+        height={30}
+        viewBox="0 0 44 30"
+        style={{
+          display: "block",
+          margin: "-2px auto 0",
+        }}
+      >
+        <path
+          d="M 22 30 L 8 0 L 36 0 Z"
+          fill={color("surface_light")}
+          stroke={accent}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+        <rect x={10} y={0} width={24} height={4} fill={color("surface_light")} />
+      </svg>
+    </div>
   );
 };
 

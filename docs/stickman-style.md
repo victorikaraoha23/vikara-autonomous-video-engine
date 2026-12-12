@@ -26,6 +26,8 @@ How the engine produces stickman animated explainer videos, and the research-bac
    - `celebrating` — payoff, relief, victory
 4. **Single-frame metaphors beat animation.** A figure feeding coins into a broken vending machine explains the sunk-cost fallacy in one picture. Choose props and environments that make the point in a still.
 5. **Archetype consistency.** The same `archetype` is the same person in every scene; `shadow` is the anxious self, `outline` is memory or absence.
+6. **Interactions use staged pairs.** Pass `characters` (2–3, unique `stage_position` of `left`/`center`/`right`) for two-person beats: one `pointing` at the other, one `presenting` to the other. Figures scale down automatically as the ensemble grows. Solo scenes keep the single `character` field.
+7. **Speech bubbles are punchlines, not exposition.** `speech_bubble` (≤80 chars, pop-in with a `pop` accent) holds the character's spoken line — 2–8 words, the shorter the funnier. If the line needs a comma and a subordinate clause, it belongs in the narration, not the bubble.
 
 ## Narration and pacing rules (director contract)
 
@@ -35,6 +37,7 @@ How the engine produces stickman animated explainer videos, and the research-bac
 4. **Word budget.** ~150–300 words for a 60–90 second explainer; roughly 25–40 words per 15-second scene at the 140 wpm pace.
 5. **Cut the middle, not the hook or the CTA.** When a script runs long, compress the explanation section; the opening hook and closing question are untouchable.
 6. **Strategic pauses.** Leave a beat of silence after a reveal so the drawing registers — intentional silence in `audio_events` is correct.
+7. **Comedic accents are earned.** Beyond the base set, `boing` lands cartoon impacts and bounces, `pop` lands a bubble or object appearing, `ding` lands an insight or success. One accent per comedic beat, never per scene.
 
 ## Format notes
 

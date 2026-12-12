@@ -17,7 +17,7 @@ def _ffmpeg_ready() -> bool:
 needs_ffmpeg = pytest.mark.skipif(not _ffmpeg_ready(), reason="ffmpeg/ffprobe not available")
 
 
-@pytest.mark.parametrize("event", ["whoosh", "tick", "impact"])
+@pytest.mark.parametrize("event", ["whoosh", "tick", "impact", "boing", "pop", "ding"])
 @needs_ffmpeg
 def test_builds_valid_original_sound_effect(event, tmp_path):
     result = build_sound_effect(event, tmp_path / f"{event}.wav")

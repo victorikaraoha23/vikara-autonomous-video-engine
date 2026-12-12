@@ -314,6 +314,60 @@ class TestCharacterScene:
         with pytest.raises(ValueError):
             CharacterScene.model_validate(payload)
 
+    def test_ensemble_with_unique_stage_positions(self) -> None:
+        payload = character_scene(
+            characters=[
+                {"stage_position": "left", "action": "pointing"},
+                {"stage_position": "right", "action": "hesitating"},
+            ]
+        )
+        scene = CharacterScene.model_validate(payload)
+        assert scene.characters is not None
+        assert [spec.stage_position for spec in scene.characters] == ["left", "right"]
+
+    def test_ensemble_rejects_duplicate_stage_positions(self) -> None:
+        payload = character_scene(
+            characters=[
+                {"stage_position": "left"},
+                {"stage_position": "left"},
+            ]
+        )
+        with pytest.raises(ValueError, match="unique stage positions"):
+            CharacterScene.model_validate(payload)
+
+    def test_ensemble_rejects_more_than_three_characters(self) -> None:
+        payload = character_scene(
+            characters=[
+                {"stage_position": "left"},
+                {"stage_position": "center"},
+                {"stage_position": "right"},
+                {"stage_position": "right"},
+            ]
+        )
+        with pytest.raises(ValueError):
+            CharacterScene.model_validate(payload)
+
+    def test_speech_bubble_validates(self) -> None:
+        payload = character_scene(speech_bubble="Not again.")
+        scene = CharacterScene.model_validate(payload)
+        assert scene.speech_bubble == "Not again."
+
+    def test_speech_bubble_rejects_over_length(self) -> None:
+        payload = character_scene(speech_bubble="x" * 81)
+        with pytest.raises(ValueError):
+            CharacterScene.model_validate(payload)
+
+    def test_stage_position_vocabulary(self) -> None:
+        for position in ("left", "center", "right"):
+            payload = character_scene()
+            payload["character"]["stage_position"] = position
+            scene = CharacterScene.model_validate(payload)
+            assert scene.character.stage_position == position
+        scene = CharacterScene.model_validate(
+            {"scene_id": "scene_020", "duration_seconds": 3.0}
+        )
+        assert scene.character.stage_position == "center"
+
     def test_defaults(self) -> None:
         scene = CharacterScene.model_validate(
             {"scene_id": "scene_020", "duration_seconds": 3.0}

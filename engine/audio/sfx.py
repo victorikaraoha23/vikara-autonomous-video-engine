@@ -23,6 +23,21 @@ SOUND_EFFECTS = {
         "filter": "lowpass=f=180,afade=t=in:st=0:d=0.008,afade=t=out:st=0.06:d=0.40,volume=0.24",
         "duration": 0.46,
     },
+    "boing": {
+        "source": "sine=frequency=230:sample_rate=48000:duration=0.38",
+        "filter": "vibrato=f=9:d=0.9,lowpass=f=2400,afade=t=in:st=0:d=0.006,afade=t=out:st=0.10:d=0.28,volume=0.20",
+        "duration": 0.38,
+    },
+    "pop": {
+        "source": "sine=frequency=740:sample_rate=48000:duration=0.08",
+        "filter": "highpass=f=300,afade=t=in:st=0:d=0.002,afade=t=out:st=0.012:d=0.066,volume=0.18",
+        "duration": 0.08,
+    },
+    "ding": {
+        "source": "sine=frequency=1560:sample_rate=48000:duration=0.55",
+        "filter": "afade=t=in:st=0:d=0.004,afade=t=out:st=0.06:d=0.49,volume=0.15",
+        "duration": 0.55,
+    },
 }
 
 

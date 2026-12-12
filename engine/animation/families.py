@@ -59,7 +59,7 @@ class ShotPlan(BaseModel):
     intent: str = Field(min_length=3, max_length=300)
 
 
-AUDIO_EVENT_NAMES = Literal["whoosh", "tick", "impact"]
+AUDIO_EVENT_NAMES = Literal["whoosh", "tick", "impact", "boing", "pop", "ding"]
 
 
 class AudioEvent(BaseModel):
@@ -268,6 +268,7 @@ class CharacterSpec(BaseModel):
 
     archetype: Literal["figure", "shadow", "outline"] = "figure"
     style: Literal["flat_cartoon", "stickman"] = "flat_cartoon"
+    stage_position: Literal["left", "center", "right"] = "center"
     pose: Literal["standing", "sitting", "hunched"] = "standing"
     action: Literal[
         "idle",
@@ -304,8 +305,18 @@ class CharacterScene(SceneFamilyBase):
     type: Literal["character_scene"] = "character_scene"
     label: str | None = Field(default=None, max_length=120)
     character: CharacterSpec = CharacterSpec()
+    characters: list[CharacterSpec] | None = Field(default=None, max_length=3)
+    speech_bubble: str | None = Field(default=None, max_length=80)
     environment: EnvironmentSpec | None = None
     prop: Literal["none", "door", "clock", "mirror"] = "none"
+
+    @model_validator(mode="after")
+    def check_characters(self) -> CharacterScene:
+        if self.characters:
+            positions = [spec.stage_position for spec in self.characters]
+            if len(positions) != len(set(positions)):
+                raise ValueError("characters must have unique stage positions")
+        return self
 
 
 class EnvironmentScene(SceneFamilyBase):

@@ -11,7 +11,7 @@ import { CameraMove, DepthBackdrop, DirectedCamera } from "./components/camera";
 import { BackgroundActionLayer, LightingOverlay } from "./components/lighting";
 import { colorTreatmentFilter, framingTransform, resolveShotExecution, type ShotExecution } from "./lib/shotContract";
 import type { ShotPlan } from "./lib/shotPlan";
-import { CharacterFigure, SceneProp, type CharacterAction, type CharacterArchetype, type CharacterPose, type CharacterStyle } from "./components/characters";
+import { CharacterFigure, SceneProp, SpeechBubble, type CharacterAction, type CharacterArchetype, type CharacterPose, type CharacterStyle } from "./components/characters";
 import { EnvironmentView, type EnvironmentKind, type EnvironmentMotion } from "./components/environments";
 import { SceneTransition, type TransitionName } from "./components/transitions";
 import { GsapReveal } from "./components/choreography";
@@ -180,6 +180,9 @@ function FamilyBody({
       );
     case "character_scene": {
       const character = (scene.character ?? {}) as Record<string, string>;
+      const ensemble = Array.isArray(scene.characters)
+        ? (scene.characters as Record<string, unknown>[]).slice(0, 3)
+        : [];
       const declaredAction = String(character.action ?? "idle");
       const characterAction =
         declaredAction === "idle" && shotExecution.subjectAction !== "idle"
@@ -204,23 +207,71 @@ function FamilyBody({
           <GsapReveal delayFrames={6} rise={30}>
             <ScenePropAnchor visible={prop !== "none"} sceneId={String(scene.scene_id)} prop={prop as "door" | "clock" | "mirror"} />
           </GsapReveal>
+          {scene.speech_bubble ? (
+            <GsapReveal delayFrames={12} rise={16} style={{ alignItems: "center" }}>
+              <div style={{ position: "absolute", top: brand.composition.safe_area.top + 340, left: 80, right: 80, display: "flex", justifyContent: "center" }}>
+                <SpeechBubble text={String(scene.speech_bubble)} delayFrames={10} />
+              </div>
+            </GsapReveal>
+          ) : null}
           <GsapReveal delayFrames={3} rise={36}>
-          <AbsoluteFill
-            style={{
-              alignItems: "center",
-              justifyContent: "flex-end",
-              paddingBottom: 150,
-            }}
-          >
-            <CharacterFigure
-              seed={String(scene.scene_id)}
-              archetype={String(character.archetype ?? "figure") as CharacterArchetype}
-              style={String(character.style ?? "flat_cartoon") as CharacterStyle}
-              pose={String(character.pose ?? "standing") as CharacterPose}
-              action={characterAction as CharacterAction}
-              accentRole={(character.accent_role ?? "accent_primary") as never}
-            />
-          </AbsoluteFill>
+          {ensemble.length > 0 ? (
+            <AbsoluteFill
+              style={{
+                alignItems: "flex-end",
+                justifyContent: "flex-end",
+                paddingBottom: 150,
+              }}
+            >
+              {ensemble.map((member, index) => {
+                const position = String(member.stage_position ?? "center");
+                const memberAction = String(member.action ?? "idle");
+                const resolved =
+                  memberAction === "idle" && shotExecution.subjectAction !== "idle"
+                    ? shotExecution.subjectAction
+                    : memberAction;
+                return (
+                  <div
+                    key={`${scene.scene_id}-character-${index}`}
+                    style={{
+                      position: "absolute",
+                      bottom: 0,
+                      left: position === "left" ? "6%" : position === "right" ? undefined : "50%",
+                      right: position === "right" ? "6%" : undefined,
+                      transform: position === "center" ? "translateX(-50%)" : undefined,
+                    }}
+                  >
+                    <CharacterFigure
+                      seed={`${String(scene.scene_id)}-character-${index}`}
+                      archetype={String(member.archetype ?? "figure") as CharacterArchetype}
+                      style={String(member.style ?? character.style ?? "flat_cartoon") as CharacterStyle}
+                      pose={String(member.pose ?? "standing") as CharacterPose}
+                      action={resolved as CharacterAction}
+                      accentRole={(member.accent_role ?? "accent_primary") as never}
+                      scale={ensemble.length > 2 ? 0.72 : 0.85}
+                    />
+                  </div>
+                );
+              })}
+            </AbsoluteFill>
+          ) : (
+            <AbsoluteFill
+              style={{
+                alignItems: "center",
+                justifyContent: "flex-end",
+                paddingBottom: 150,
+              }}
+            >
+              <CharacterFigure
+                seed={String(scene.scene_id)}
+                archetype={String(character.archetype ?? "figure") as CharacterArchetype}
+                style={String(character.style ?? "flat_cartoon") as CharacterStyle}
+                pose={String(character.pose ?? "standing") as CharacterPose}
+                action={characterAction as CharacterAction}
+                accentRole={(character.accent_role ?? "accent_primary") as never}
+              />
+            </AbsoluteFill>
+          )}
           </GsapReveal>
           {scene.label ? (
             <GsapReveal delayFrames={0} rise={20} style={{ alignItems: "flex-start" }}>

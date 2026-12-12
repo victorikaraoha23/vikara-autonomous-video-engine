@@ -33,7 +33,7 @@ vi.mock("remotion", async (importOriginal) => {
   };
 });
 
-const { CharacterFigure } = await import("../src/components/characters");
+const { CharacterFigure, SpeechBubble } = await import("../src/components/characters");
 
 type FigureProps = React.ComponentProps<typeof CharacterFigure> & { frame: number };
 
@@ -92,6 +92,53 @@ describe("CharacterFigure", () => {
     const html = await renderFigure({ style: "stickman" as const, frame: 45 });
     expect(html).toMatch(/<circle[^>]*fill="transparent"/);
     expect(html).toMatch(/<path[^>]*fill="transparent"/);
+  });
+
+  it("pops the speech bubble in with its text", async () => {
+    renderState.frame = 2;
+    const early = document.createElement("div");
+    const earlyRoot = createRoot(early);
+    await act(async () => {
+      earlyRoot.render(<SpeechBubble text="Not again." />);
+    });
+    const earlyHtml = early.firstElementChild!.outerHTML;
+    renderState.frame = 30;
+    const late = document.createElement("div");
+    const lateRoot = createRoot(late);
+    await act(async () => {
+      lateRoot.render(<SpeechBubble text="Not again." />);
+    });
+    const lateHtml = late.firstElementChild!.outerHTML;
+    await act(async () => {
+      earlyRoot.unmount();
+      lateRoot.unmount();
+    });
+    expect(earlyHtml).toContain("Not again.");
+    expect(earlyHtml).toContain("opacity: 0");
+    expect(lateHtml).toContain("Not again.");
+    expect(lateHtml).toContain("opacity: 1");
+    expect(lateHtml).not.toEqual(earlyHtml);
+  });
+
+  it("renders the speech bubble deterministically for the same frame", async () => {
+    renderState.frame = 20;
+    const first = document.createElement("div");
+    const firstRoot = createRoot(first);
+    await act(async () => {
+      firstRoot.render(<SpeechBubble text="Perfect." />);
+    });
+    const firstHtml = first.firstElementChild!.outerHTML;
+    const second = document.createElement("div");
+    const secondRoot = createRoot(second);
+    await act(async () => {
+      secondRoot.render(<SpeechBubble text="Perfect." />);
+    });
+    const secondHtml = second.firstElementChild!.outerHTML;
+    await act(async () => {
+      firstRoot.unmount();
+      secondRoot.unmount();
+    });
+    expect(secondHtml).toEqual(firstHtml);
   });
 
   it("is deterministic for the same frame", async () => {
