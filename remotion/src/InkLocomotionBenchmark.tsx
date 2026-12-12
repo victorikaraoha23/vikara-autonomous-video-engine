@@ -13,18 +13,15 @@ const ACTION_TRACK = [
 const WALK_SPEED = 38.7;
 const TURN_START = 0.4;
 const TURN_END = 0.5;
-const DIRECTION_CHANGE_DISTANCE = (TURN_START * 149 / 30) * WALK_SPEED;
+const DIRECTION_CHANGE_DISTANCE = (0.28 * 149 / 30) * WALK_SPEED;
 
 export const InkLocomotionBenchmark: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const { durationInFrames } = useVideoConfig();
   const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
   const turnT = Math.max(0, Math.min(1, (progress - TURN_START) / (TURN_END - TURN_START)));
   const easedTurn = turnT * turnT * (3 - 2 * turnT);
   const facing = 1 - 2 * easedTurn;
-  const travelBeforeTurn = DIRECTION_CHANGE_DISTANCE;
-  const travelAfterTurn = Math.max(0, progress - TURN_END) * (durationInFrames - 1) / fps * WALK_SPEED;
-  const totalTravel = travelBeforeTurn + travelAfterTurn;
   const offset = DIRECTION_CHANGE_DISTANCE * (1 - facing);
 
   const phaseLabel =
@@ -52,7 +49,7 @@ export const InkLocomotionBenchmark: React.FC = () => {
         }}>LOCOMOTION</div>
         <div style={{
           marginTop: 16,
-          fontFamily: fontStack(brand.typography.body),
+          fontFamily: fontStack(brand.typography.text),
           fontSize: 24,
           color: color("text_secondary"),
           letterSpacing: 3,
