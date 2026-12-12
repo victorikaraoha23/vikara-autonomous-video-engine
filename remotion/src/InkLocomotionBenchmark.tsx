@@ -64,7 +64,7 @@ export const InkLocomotionBenchmark: React.FC = () => {
       </div>
 
       <div style={{
-        position: "absolute", width: 340, height: 420, left: 370, bottom: 370,
+        position: "absolute", width: 340, height: 420, left: 370, bottom: 326,
         transform: `translateX(${wrapperX}px) scaleX(${facing})`,
         transformOrigin: "center bottom",
       }}>
@@ -90,7 +90,7 @@ export const InkLocomotionBenchmark: React.FC = () => {
         <div style={{ color: color("text_secondary"), fontFamily: fontStack(brand.typography.text), fontSize: 24 }}>{seconds.toFixed(2)}s</div>
       </div>
       <div style={{ position: "absolute", left: 96, right: 96, bottom: 104, height: 5, borderRadius: 9, background: "rgba(167,167,189,0.18)" }}>
-        <div style={{ width: `${interpolate(frame, [0, 120], [0, 100], { extrapolateRight: "clamp" })}%`, height: "100%", borderRadius: 9, background: color("accent_primary") }} />
+        <div style={{ width: `${interpolate(frame, [0, 119], [0, 100], { extrapolateRight: "clamp" })}%`, height: "100%", borderRadius: 9, background: color("accent_primary") }} />
       </div>
     </AbsoluteFill>
   );
