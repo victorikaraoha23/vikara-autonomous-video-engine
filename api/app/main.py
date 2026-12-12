@@ -9,7 +9,7 @@ from api.app.core.config import get_settings
 from api.app.core.logging import configure_logging
 from api.app.dependencies.auth import require_api_key, verify_download_access
 from api.app.dependencies.db import ensure_database, get_job_repository
-from api.app.routes import assets, health, jobs, metrics
+from api.app.routes import assets, capabilities, health, jobs, metrics, specifications
 from engine.database.repositories import JobRepository
 
 
@@ -45,6 +45,8 @@ app = FastAPI(
 )
 
 app.include_router(health.router, prefix="/v1", tags=["health"])
+app.include_router(capabilities.router, prefix="/v1", tags=["capabilities"])
+app.include_router(specifications.router, prefix="/v1", tags=["specifications"])
 app.include_router(jobs.router, prefix="/v1", tags=["jobs"])
 app.include_router(assets.router, prefix="/v1", tags=["assets"])
 app.include_router(metrics.router, prefix="/v1", tags=["health"])
