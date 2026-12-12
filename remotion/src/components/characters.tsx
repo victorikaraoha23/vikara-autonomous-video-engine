@@ -4,13 +4,19 @@ import { brand, color, type ColorRole } from "../brand/tokens";
 import { entranceProgress, seededFloats } from "../lib/motion";
 
 export type CharacterArchetype = "figure" | "shadow" | "outline";
+export type CharacterStyle = "flat_cartoon" | "stickman";
 export type CharacterPose = "standing" | "sitting" | "hunched";
 export type CharacterAction =
   | "idle"
   | "walking"
+  | "running"
   | "hesitating"
   | "reaching"
-  | "turning";
+  | "turning"
+  | "pointing"
+  | "presenting"
+  | "thinking"
+  | "celebrating";
 
 const DEG = Math.PI / 180;
 
@@ -33,6 +39,7 @@ function strokeStyle(archetype: CharacterArchetype, accent: string): string {
 export const CharacterFigure: React.FC<{
   seed?: string;
   archetype?: CharacterArchetype;
+  style?: CharacterStyle;
   pose?: CharacterPose;
   action?: CharacterAction;
   accentRole?: ColorRole;
@@ -40,6 +47,7 @@ export const CharacterFigure: React.FC<{
 }> = ({
   seed = "character",
   archetype = "figure",
+  style = "flat_cartoon",
   pose = "standing",
   action = "idle",
   accentRole = "accent_primary",
@@ -48,13 +56,21 @@ export const CharacterFigure: React.FC<{
   const frame = useCurrentFrame();
   const { durationInFrames, fps } = useVideoConfig();
   const accent = color(accentRole);
+  const stickman = style === "stickman";
   const fill =
     archetype === "shadow"
       ? color("background_ink")
-      : archetype === "outline"
+      : archetype === "outline" || stickman
         ? "transparent"
         : color("background_charcoal");
-  const stroke = strokeStyle(archetype, accent);
+  const inkStroke = stickman ? color("text_primary") : null;
+  const stroke = stickman
+    ? archetype === "shadow"
+      ? strokeStyle(archetype, accent)
+      : inkStroke!
+    : strokeStyle(archetype, accent);
+  const limbWidth = (base: number) => (stickman ? Math.max(4, base * 0.55) : base);
+  const outlineWidth = stickman ? 3.2 : archetype === "outline" ? 3 : 1.6;
   const randoms = seededFloats(seed, 2);
   const phase = randoms[0] * Math.PI * 2;
 
@@ -75,6 +91,16 @@ export const CharacterFigure: React.FC<{
     legPhase = stride;
     armPhase = -stride;
     bodyY = -Math.abs(stride) * 5;
+  } else if (action === "running") {
+    const sprint = Math.sin((frame / fps) * 8.2 + phase);
+    legPhase = sprint;
+    armPhase = -sprint * 1.15;
+    bodyY = -Math.abs(sprint) * 7;
+    bodyLean = 13;
+  } else if (action === "celebrating") {
+    bodyY = -Math.abs(Math.sin((frame / fps) * 5 + phase)) * 10;
+  } else if (action === "thinking") {
+    bodyX = Math.sin(progress * Math.PI * 2 + phase) * 4;
   } else if (action === "hesitating") {
     const wobble = Math.sin(progress * Math.PI * 2 + phase);
     bodyX = wobble * 26;
@@ -104,7 +130,8 @@ export const CharacterFigure: React.FC<{
   const kneeBend = (side: number) =>
     sitting
       ? 86
-      : Math.max(0, -legPhase * 18 * side) + (action === "walking" ? 12 : 4);
+      : Math.max(0, -legPhase * 18 * side) +
+        (action === "walking" ? 12 : action === "running" ? 30 : 4);
 
   const upperArm = 58;
   const forearm = 52;
@@ -117,6 +144,27 @@ export const CharacterFigure: React.FC<{
     if (reachAngle !== null && side > 0) {
       const [ex, ey] = limb(sx, sy, upperArm, reachAngle * side);
       const [hx, hy] = limb(ex, ey, forearm, (reachAngle - 14) * side);
+      return { sx, sy, ex, ey, hx, hy };
+    }
+    if (action === "pointing" && side > 0) {
+      const a1 = -95 + Math.sin((frame / fps) * 2 + phase) * 3;
+      const [ex, ey] = limb(sx, sy, upperArm, a1 * side);
+      const [hx, hy] = limb(ex, ey, forearm, a1 * side);
+      return { sx, sy, ex, ey, hx, hy };
+    }
+    if (action === "thinking" && side > 0) {
+      const a1 = 40;
+      const a2 = -140 + Math.sin((frame / fps) * 1.1 + phase) * 2;
+      const [ex, ey] = limb(sx, sy, upperArm, a1 * side);
+      const [hx, hy] = limb(ex, ey, forearm, a2 * side);
+      return { sx, sy, ex, ey, hx, hy };
+    }
+    if (action === "celebrating" || action === "presenting") {
+      const lift = action === "celebrating" ? 115 : 75;
+      const base = action === "celebrating" ? 40 : 55;
+      const a1 = (base + lift * entrance) * side;
+      const [ex, ey] = limb(sx, sy, upperArm, a1);
+      const [hx, hy] = limb(ex, ey, forearm, a1 + (action === "presenting" ? 20 : 15) * side);
       return { sx, sy, ex, ey, hx, hy };
     }
     const a1 = armAngle(side);
@@ -170,7 +218,7 @@ export const CharacterFigure: React.FC<{
         x2={leftLeg.kx}
         y2={leftLeg.ky}
         stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={16}
+        strokeWidth={limbWidth(16)}
         strokeLinecap="round"
       />
       <line
@@ -179,7 +227,7 @@ export const CharacterFigure: React.FC<{
         x2={leftLeg.fx}
         y2={leftLeg.fy}
         stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={13}
+        strokeWidth={limbWidth(13)}
         strokeLinecap="round"
       />
       <line
@@ -188,7 +236,7 @@ export const CharacterFigure: React.FC<{
         x2={rightLeg.kx}
         y2={rightLeg.ky}
         stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={16}
+        strokeWidth={limbWidth(16)}
         strokeLinecap="round"
       />
       <line
@@ -197,14 +245,14 @@ export const CharacterFigure: React.FC<{
         x2={rightLeg.fx}
         y2={rightLeg.fy}
         stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={13}
+        strokeWidth={limbWidth(13)}
         strokeLinecap="round"
       />
       <path
         d={torsoPath}
         fill={fill}
         stroke={stroke}
-        strokeWidth={archetype === "outline" ? 3 : 1.6}
+        strokeWidth={outlineWidth}
         transform={`rotate(${(torsoTilt * 180) / Math.PI} 0 ${hipCenterY})`}
       />
       <line
@@ -213,7 +261,7 @@ export const CharacterFigure: React.FC<{
         x2={leftArm.ex}
         y2={leftArm.ey}
         stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={12}
+        strokeWidth={limbWidth(12)}
         strokeLinecap="round"
       />
       <line
@@ -222,7 +270,7 @@ export const CharacterFigure: React.FC<{
         x2={leftArm.hx}
         y2={leftArm.hy}
         stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={10}
+        strokeWidth={limbWidth(10)}
         strokeLinecap="round"
       />
       <line
@@ -231,7 +279,7 @@ export const CharacterFigure: React.FC<{
         x2={rightArm.ex}
         y2={rightArm.ey}
         stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={12}
+        strokeWidth={limbWidth(12)}
         strokeLinecap="round"
       />
       <line
@@ -240,16 +288,16 @@ export const CharacterFigure: React.FC<{
         x2={rightArm.hx}
         y2={rightArm.hy}
         stroke={fill === "transparent" ? stroke : fill}
-        strokeWidth={10}
+        strokeWidth={limbWidth(10)}
         strokeLinecap="round"
       />
       <circle
-        cx={hunch ? 16 : 0}
+        cx={hunch ? 16 : action === "thinking" ? 5 : 0}
         cy={headY}
         r={27}
         fill={fill}
         stroke={stroke}
-        strokeWidth={archetype === "outline" ? 3 : 1.6}
+        strokeWidth={outlineWidth}
       />
       {archetype === "figure" ? (
         <path

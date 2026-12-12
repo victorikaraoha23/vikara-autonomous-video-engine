@@ -21,16 +21,47 @@ from pydantic import BaseModel, Field
 
 from engine.animation.families import ShotPlan
 
-SubjectAction = Literal["idle", "walking", "hesitating", "reaching", "turning"]
+SubjectAction = Literal[
+    "idle",
+    "walking",
+    "running",
+    "hesitating",
+    "reaching",
+    "turning",
+    "pointing",
+    "presenting",
+    "thinking",
+    "celebrating",
+]
 EnvironmentAction = Literal["static", "receding", "expanding", "looping"]
 BackgroundAction = Literal["none", "drifting", "pulsing", "converging"]
 
-# Resolution priority: hesitation and interaction cues outrank locomotion,
-# so phrases like "pauses mid-step" resolve to hesitating, not walking.
+# Resolution priority: expressive and interaction cues outrank locomotion, so
+# phrases like "pauses mid-step" resolve to hesitating, not walking.
 SUBJECT_ACTION_RESOLUTION_ORDER: tuple[str, ...] = (
-    "hesitating", "reaching", "turning", "walking", "idle",
+    "hesitating",
+    "pointing",
+    "presenting",
+    "thinking",
+    "celebrating",
+    "reaching",
+    "turning",
+    "running",
+    "walking",
+    "idle",
 )
-SUBJECT_ACTIONS: tuple[str, ...] = ("idle", "walking", "hesitating", "reaching", "turning")
+SUBJECT_ACTIONS: tuple[str, ...] = (
+    "idle",
+    "walking",
+    "running",
+    "hesitating",
+    "reaching",
+    "turning",
+    "pointing",
+    "presenting",
+    "thinking",
+    "celebrating",
+)
 ENVIRONMENT_ACTIONS: tuple[str, ...] = ("static", "receding", "expanding", "looping")
 BACKGROUND_ACTIONS: tuple[str, ...] = ("none", "drifting", "pulsing", "converging")
 
@@ -42,11 +73,39 @@ SUBJECT_ACTION_KEYWORDS: dict[str, tuple[str, ...]] = {
         "move through", "traverses", "traverse", "enters", "enter", "follows",
         "follow",
     ),
+    "running": (
+        "run", "runs", "running", "sprint", "sprints", "sprinting",
+        "dash", "dashes", "dashing", "rush", "rushes", "rushing",
+        "hurries", "hurry", "hurrying", "charges", "charge", "charging",
+        "flees", "flee", "fleeing", "chases", "chase", "chasing",
+    ),
     "hesitating": (
         "hesitat", "hesitates", "hesitating", "pause", "pauses", "pausing", "waver", "wavers",
         "falter", "falters", "stalls", "stall", "stops", "stop", "freezes",
         "freeze", "holds back", "holding back", "reluctan", "stands still",
         "stands frozen", "frozen", "stuck", "paralyz", "paralys",
+    ),
+    "pointing": (
+        "point", "points", "pointing", "points at", "indicates", "indicate",
+        "gestures at", "gesture at", "draws attention", "signals", "signal",
+    ),
+    "presenting": (
+        "present", "presents", "presenting", "showcase", "showcases",
+        "showcasing", "introduces", "introduce", "introducing", "addresses",
+        "address", "greets", "greet", "greeting", "welcomes", "welcome",
+        "lays out", "lays it out",
+    ),
+    "thinking": (
+        "think", "thinks", "thinking", "ponder", "ponders", "pondering",
+        "wonder", "wonders", "wondering", "consider", "considers",
+        "considering", "muse", "muses", "musing", "daydream", "daydreams",
+        "realiz", "realis", "has an idea", "gets an idea",
+    ),
+    "celebrating": (
+        "celebrat", "cheer", "cheers", "cheering", "cheered", "fist pump",
+        "victor", "triumph", "hooray", "jumps for joy", "jumping for joy",
+        "excited", "excitement", "throws arms up", "throws his arms up",
+        "throws her arms up",
     ),
     "reaching": (
         "reach", "reaches", "reaching", "touch", "touches", "touching", "grab",

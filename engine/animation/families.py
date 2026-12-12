@@ -267,8 +267,20 @@ class CharacterSpec(BaseModel):
     """A reusable character instance; the same archetype is the same person."""
 
     archetype: Literal["figure", "shadow", "outline"] = "figure"
+    style: Literal["flat_cartoon", "stickman"] = "flat_cartoon"
     pose: Literal["standing", "sitting", "hunched"] = "standing"
-    action: Literal["idle", "walking", "hesitating", "reaching", "turning"] = "idle"
+    action: Literal[
+        "idle",
+        "walking",
+        "running",
+        "hesitating",
+        "reaching",
+        "turning",
+        "pointing",
+        "presenting",
+        "thinking",
+        "celebrating",
+    ] = "idle"
     accent_role: Literal[
         "accent_primary",
         "accent_secondary",

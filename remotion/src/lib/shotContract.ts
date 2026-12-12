@@ -1,15 +1,30 @@
 import type { ShotPlan } from "./shotPlan";
 
-export type SubjectAction = "idle" | "walking" | "hesitating" | "reaching" | "turning";
+export type SubjectAction =
+  | "idle"
+  | "walking"
+  | "running"
+  | "hesitating"
+  | "reaching"
+  | "turning"
+  | "pointing"
+  | "presenting"
+  | "thinking"
+  | "celebrating";
 export type EnvironmentAction = "static" | "receding" | "expanding" | "looping";
 export type BackgroundAction = "none" | "drifting" | "pulsing" | "converging";
 
 export const SUBJECT_ACTIONS: readonly SubjectAction[] = [
   "idle",
   "walking",
+  "running",
   "hesitating",
   "reaching",
   "turning",
+  "pointing",
+  "presenting",
+  "thinking",
+  "celebrating",
 ];
 export const ENVIRONMENT_ACTIONS: readonly EnvironmentAction[] = [
   "static",
@@ -32,11 +47,39 @@ const SUBJECT_ACTION_KEYWORDS: Record<SubjectAction, readonly string[]> = {
     "move through", "traverses", "traverse", "enters", "enter", "follows",
     "follow",
   ],
+  running: [
+    "run", "runs", "running", "sprint", "sprints", "sprinting",
+    "dash", "dashes", "dashing", "rush", "rushes", "rushing",
+    "hurries", "hurry", "hurrying", "charges", "charge", "charging",
+    "flees", "flee", "fleeing", "chases", "chase", "chasing",
+  ],
   hesitating: [
     "hesitat", "hesitates", "hesitating", "pause", "pauses", "pausing",
     "waver", "wavers", "falter", "falters", "stalls", "stall", "stops",
     "stop", "freezes", "freeze", "holds back", "holding back", "reluctan",
     "stands still", "stands frozen", "frozen", "stuck", "paralyz", "paralys",
+  ],
+  pointing: [
+    "point", "points", "pointing", "points at", "indicates", "indicate",
+    "gestures at", "gesture at", "draws attention", "signals", "signal",
+  ],
+  presenting: [
+    "present", "presents", "presenting", "showcase", "showcases",
+    "showcasing", "introduces", "introduce", "introducing", "addresses",
+    "address", "greets", "greet", "greeting", "welcomes", "welcome",
+    "lays out", "lays it out",
+  ],
+  thinking: [
+    "think", "thinks", "thinking", "ponder", "ponders", "pondering",
+    "wonder", "wonders", "wondering", "consider", "considers",
+    "considering", "muse", "muses", "musing", "daydream", "daydreams",
+    "realiz", "realis", "has an idea", "gets an idea",
+  ],
+  celebrating: [
+    "celebrat", "cheer", "cheers", "cheering", "cheered", "fist pump",
+    "victor", "triumph", "hooray", "jumps for joy", "jumping for joy",
+    "excited", "excitement", "throws arms up", "throws his arms up",
+    "throws her arms up",
   ],
   reaching: [
     "reach", "reaches", "reaching", "touch", "touches", "touching", "grab",
