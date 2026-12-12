@@ -12,7 +12,6 @@ from engine.animation.families import (
     CAMERA_MOVEMENTS,
     CharacterSpec,
     DocumentaryFigure,
-    FAMILY_TYPES,
     TRANSITION_NAMES,
 )
 from engine.animation.scene_spec import (
@@ -21,7 +20,6 @@ from engine.animation.scene_spec import (
     MAX_TOTAL_DURATION_SECONDS,
     SUPPORTED_FPS,
     Scene,
-    VideoSpec,
 )
 
 router = APIRouter()
