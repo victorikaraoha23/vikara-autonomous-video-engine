@@ -1,6 +1,6 @@
 {
   "output_file": "/workspace/github__victorikaraoha23__vikara-autonomous-video-engine/pilot-doc-out/final.mp4",
-  "output_checksum": "d39f0e00c8723c9464d20384839dff9b59cfab1a6bcd4bfebcf1f188bb829ea9",
+  "output_checksum": "5f468a46dc78ae77e6afa6a0f82c14cf1989ccfa737916b8e364d8764cb680ee",
   "thumbnail": "/workspace/github__victorikaraoha23__vikara-autonomous-video-engine/pilot-doc-out/thumbnail.jpg",
   "renderer_version": "pipeline-1",
   "audio_muxed": true,
@@ -9,92 +9,92 @@
     "fps": 30,
     "width": 1080,
     "height": 1920,
-    "total_frames": 2880,
-    "total_seconds": 96.0,
+    "total_frames": 2338,
+    "total_seconds": 77.93333333333334,
     "scenes": [
       {
         "scene_id": "scene_001",
         "scene_type": "documentary_vignette",
         "start_frame": 0,
-        "end_frame": 240,
-        "duration_frames": 240
+        "end_frame": 231,
+        "duration_frames": 231
       },
       {
         "scene_id": "scene_002",
         "scene_type": "documentary_vignette",
-        "start_frame": 240,
-        "end_frame": 480,
-        "duration_frames": 240
+        "start_frame": 231,
+        "end_frame": 465,
+        "duration_frames": 234
       },
       {
         "scene_id": "scene_003",
         "scene_type": "documentary_vignette",
-        "start_frame": 480,
-        "end_frame": 720,
-        "duration_frames": 240
+        "start_frame": 465,
+        "end_frame": 651,
+        "duration_frames": 186
       },
       {
         "scene_id": "scene_004",
         "scene_type": "documentary_vignette",
-        "start_frame": 720,
-        "end_frame": 960,
-        "duration_frames": 240
+        "start_frame": 651,
+        "end_frame": 836,
+        "duration_frames": 185
       },
       {
         "scene_id": "scene_005",
         "scene_type": "documentary_vignette",
-        "start_frame": 960,
-        "end_frame": 1200,
-        "duration_frames": 240
+        "start_frame": 836,
+        "end_frame": 997,
+        "duration_frames": 161
       },
       {
         "scene_id": "scene_006",
         "scene_type": "documentary_vignette",
-        "start_frame": 1200,
-        "end_frame": 1440,
-        "duration_frames": 240
+        "start_frame": 997,
+        "end_frame": 1168,
+        "duration_frames": 171
       },
       {
         "scene_id": "scene_007",
         "scene_type": "documentary_vignette",
-        "start_frame": 1440,
-        "end_frame": 1680,
-        "duration_frames": 240
+        "start_frame": 1168,
+        "end_frame": 1357,
+        "duration_frames": 189
       },
       {
         "scene_id": "scene_008",
         "scene_type": "documentary_vignette",
-        "start_frame": 1680,
-        "end_frame": 1920,
-        "duration_frames": 240
+        "start_frame": 1357,
+        "end_frame": 1523,
+        "duration_frames": 166
       },
       {
         "scene_id": "scene_009",
         "scene_type": "documentary_vignette",
-        "start_frame": 1920,
-        "end_frame": 2160,
-        "duration_frames": 240
+        "start_frame": 1523,
+        "end_frame": 1717,
+        "duration_frames": 194
       },
       {
         "scene_id": "scene_010",
         "scene_type": "documentary_vignette",
-        "start_frame": 2160,
-        "end_frame": 2400,
+        "start_frame": 1717,
+        "end_frame": 1957,
         "duration_frames": 240
       },
       {
         "scene_id": "scene_011",
         "scene_type": "documentary_vignette",
-        "start_frame": 2400,
-        "end_frame": 2640,
-        "duration_frames": 240
+        "start_frame": 1957,
+        "end_frame": 2169,
+        "duration_frames": 212
       },
       {
         "scene_id": "scene_012",
         "scene_type": "documentary_vignette",
-        "start_frame": 2640,
-        "end_frame": 2880,
-        "duration_frames": 240
+        "start_frame": 2169,
+        "end_frame": 2338,
+        "duration_frames": 169
       }
     ]
   },
