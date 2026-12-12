@@ -271,7 +271,9 @@ export function stickSkeletonWithTrack(
   if (activeIndex < 0) return stickSkeleton(opts);
 
   const active = track[activeIndex];
-  const previous = activeIndex > 0 ? track[activeIndex - 1] : null;
+  const previous = activeIndex > 0
+    ? track[activeIndex - 1]
+    : { at: 0, action: opts.action, pose: opts.pose };
   const totalFrames = opts.durationInFrames ?? Math.max(1, Math.round(opts.frame / Math.max(progress, 0.001)));
   const activeFrame = active.at * Math.max(0, totalFrames - 1);
   const transitionFrames = Math.max(0, (active.transition_seconds ?? 0.18) * opts.fps);
@@ -280,7 +282,7 @@ export function stickSkeletonWithTrack(
     action: active.action,
     pose: active.pose ?? opts.pose,
   });
-  if (!previous || transitionFrames === 0) return nextSkeleton;
+  if (transitionFrames === 0) return nextSkeleton;
 
   const transitionProgress = (opts.frame - activeFrame) / transitionFrames;
   if (transitionProgress >= 1) return nextSkeleton;
