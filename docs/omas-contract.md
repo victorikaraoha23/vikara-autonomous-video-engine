@@ -52,10 +52,11 @@ does not create a job or consume renderer capacity.
 Contract v1 describes existing renderer capabilities, not the final hybrid
 choreography system.
 
-- Character actions are scene-level intents; general multi-step timed action
-  tracks are not yet part of the contract.
+- Character action tracks are supported as ordered, normalized scene-time cues
+  (maximum 12 per character), with deterministic pose transitions.
 - Character-to-prop grasping, attachment, transfer, and release are not yet
-  supported as general interactions.
+  supported as general interactions; the next runtime milestone adds a real
+  hand-to-object interaction rather than treating a reach animation as a grasp.
 - Camera movement and shot metadata are currently constrained by existing
   scene-family models and renderer behavior.
 - Blender is an optional specialized renderer, not a default dependency for
@@ -93,3 +94,28 @@ specifications continue to validate and render unchanged.
 
 The example demonstrates the current schema only. It does not imply that
 reaching and grasping a particular phone are already linked interactions.
+
+
+## Timed character action tracks
+
+A character may declare an optional `action_track`. Each cue uses `at` as a
+normalized position within the scene (0 = start, 1 = end), an existing
+supported action, an optional pose override, and a bounded transition
+duration. Cue positions must be strictly increasing. The renderer evaluates
+the track from the current frame, blending skeletal poses over the declared
+transition window; no wall-clock animation state is used.
+
+Example:
+
+```json
+{
+  "style": "stickman",
+  "pose": "sitting",
+  "action": "idle",
+  "action_track": [
+    {"at": 0.18, "action": "turning"},
+    {"at": 0.36, "action": "reaching", "transition_seconds": 0.24},
+    {"at": 0.62, "action": "thinking", "pose": "hunched"}
+  ]
+}
+```
