@@ -26,7 +26,8 @@ ALLOWED_EXTENSIONS = {
     ".wav", ".mp3", ".m4a", ".aac", ".ogg",
     ".srt", ".vtt",
 }
-FORBIDDEN_PATH_PARTS = {"node_modules", ".git", "__pycache__"}\nFORBIDDEN_NAMES = {
+FORBIDDEN_PATH_PARTS = {"node_modules", ".git", "__pycache__"}
+FORBIDDEN_NAMES = {
     "package.json", "package-lock.json", "npm-shrinkwrap.json",
     "yarn.lock", "pnpm-lock.yaml", "dockerfile", "docker-compose.yml",
 }
@@ -118,6 +119,8 @@ def _validate_relative_path(value: str) -> str:
         raise ProjectPackageError(f"Absolute or drive-qualified path is not allowed: {value!r}")
     if any(part.startswith(".") for part in raw_parts):
         raise ProjectPackageError(f"Hidden paths are not allowed: {value!r}")
+    if any(part.lower() in FORBIDDEN_PATH_PARTS for part in raw_parts):
+        raise ProjectPackageError(f"Dependency directories are forbidden: {value!r}")
     if path.name.lower() in FORBIDDEN_NAMES:
         raise ProjectPackageError(f"Package-controlled dependency/runtime file is forbidden: {value!r}")
     if path.suffix.lower() not in ALLOWED_EXTENSIONS:
