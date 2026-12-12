@@ -11,7 +11,7 @@ import { CameraMove, DepthBackdrop, DirectedCamera } from "./components/camera";
 import { BackgroundActionLayer, LightingOverlay } from "./components/lighting";
 import { colorTreatmentFilter, framingTransform, resolveShotExecution, type ShotExecution } from "./lib/shotContract";
 import type { ShotPlan } from "./lib/shotPlan";
-import { CharacterFigure, GroundLine, SceneProp, SpeechBubble, StickEnsemble, type CharacterAction, type CharacterArchetype, type CharacterPose, type CharacterStyle, type StickMember } from "./components/characters";
+import { CharacterFigure, GroundLine, SceneProp, SpeechBubble, StickEnsemble, type CharacterAction, type CharacterActionCue, type CharacterArchetype, type CharacterPose, type CharacterStyle, type StickMember } from "./components/characters";
 import { EnvironmentView, type EnvironmentKind, type EnvironmentMotion } from "./components/environments";
 import { SceneTransition, type TransitionName } from "./components/transitions";
 import { GsapReveal } from "./components/choreography";
@@ -228,6 +228,7 @@ function FamilyBody({
                     seed: `${String(scene.scene_id)}-character-${index}`,
                     action: resolved as CharacterAction,
                     pose: String(member.pose ?? "standing") as CharacterPose,
+                    actionTrack: (member.action_track as CharacterActionCue[] | undefined) ?? [],
                     accented: member.accented === true,
                     stagePosition: String(member.stage_position ?? "center") as StickMember["stagePosition"],
                   };
@@ -272,6 +273,7 @@ function FamilyBody({
                       style={String(member.style ?? character.style ?? "flat_cartoon") as CharacterStyle}
                       pose={String(member.pose ?? "standing") as CharacterPose}
                       action={resolved as CharacterAction}
+                      actionTrack={(member.action_track as CharacterActionCue[] | undefined) ?? []}
                       accentRole={(member.accent_role ?? "accent_primary") as never}
                       scale={ensemble.length > 2 ? 0.72 : 0.85}
                     />
@@ -293,6 +295,7 @@ function FamilyBody({
                 style={String(character.style ?? "flat_cartoon") as CharacterStyle}
                 pose={String(character.pose ?? "standing") as CharacterPose}
                 action={characterAction as CharacterAction}
+                actionTrack={(character.action_track as unknown as CharacterActionCue[] | undefined) ?? []}
                 accentRole={(character.accent_role ?? "accent_primary") as never}
                 accented={(character.accented as unknown) === true}
               />
