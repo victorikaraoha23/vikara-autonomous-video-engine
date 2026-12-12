@@ -95,6 +95,7 @@ export type StickOptions = {
   phase: number;
   progress: number;
   entrance: number;
+  durationInFrames?: number;
   suppressArm?: number;
   armAngles?: Partial<Record<"1" | "-1", { a1: number; a2: number }>>;
 };
@@ -219,6 +220,79 @@ export function stickSkeleton(opts: StickOptions): StickSkeleton {
   };
 }
 
+export type CharacterActionCue = {
+  at: number;
+  action: CharacterAction;
+  pose?: CharacterPose | null;
+  transition_seconds?: number;
+};
+
+function blendPoint(a: Pt, b: Pt, t: number): Pt {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+export function blendStickSkeleton(a: StickSkeleton, b: StickSkeleton, t: number): StickSkeleton {
+  const mix = Math.max(0, Math.min(1, t));
+  return {
+    groundY: a.groundY + (b.groundY - a.groundY) * mix,
+    hip: blendPoint(a.hip, b.hip, mix),
+    neck: blendPoint(a.neck, b.neck, mix),
+    spineCtrl: blendPoint(a.spineCtrl, b.spineCtrl, mix),
+    headC: blendPoint(a.headC, b.headC, mix),
+    headR: a.headR + (b.headR - a.headR) * mix,
+    armRoot: blendPoint(a.armRoot, b.armRoot, mix),
+    legRoot: blendPoint(a.legRoot, b.legRoot, mix),
+    arms: b.arms.map((arm, index) => ({
+      side: arm.side,
+      s: blendPoint(a.arms[index]?.s ?? arm.s, arm.s, mix),
+      e: blendPoint(a.arms[index]?.e ?? arm.e, arm.e, mix),
+      h: blendPoint(a.arms[index]?.h ?? arm.h, arm.h, mix),
+    })),
+    legs: b.legs.map((leg, index) => ({
+      side: leg.side,
+      h: blendPoint(a.legs[index]?.h ?? leg.h, leg.h, mix),
+      k: blendPoint(a.legs[index]?.k ?? leg.k, leg.k, mix),
+      f: blendPoint(a.legs[index]?.f ?? leg.f, leg.f, mix),
+    })),
+  };
+}
+
+export function stickSkeletonWithTrack(
+  opts: StickOptions,
+  track: CharacterActionCue[] = [],
+): StickSkeleton {
+  if (track.length === 0) return stickSkeleton(opts);
+  const progress = Math.max(0, Math.min(1, opts.progress));
+  let activeIndex = -1;
+  for (let index = 0; index < track.length; index += 1) {
+    if (track[index].at <= progress) activeIndex = index;
+    else break;
+  }
+  if (activeIndex < 0) return stickSkeleton(opts);
+
+  const active = track[activeIndex];
+  const previous = activeIndex > 0 ? track[activeIndex - 1] : null;
+  const totalFrames = opts.durationInFrames ?? Math.max(1, Math.round(opts.frame / Math.max(progress, 0.001)));
+  const activeFrame = active.at * Math.max(0, totalFrames - 1);
+  const transitionFrames = Math.max(0, (active.transition_seconds ?? 0.18) * opts.fps);
+  const nextSkeleton = stickSkeleton({
+    ...opts,
+    action: active.action,
+    pose: active.pose ?? opts.pose,
+  });
+  if (!previous || transitionFrames === 0) return nextSkeleton;
+
+  const transitionProgress = (opts.frame - activeFrame) / transitionFrames;
+  if (transitionProgress >= 1) return nextSkeleton;
+  const previousSkeleton = stickSkeleton({
+    ...opts,
+    action: previous.action,
+    pose: previous.pose ?? opts.pose,
+  });
+  const eased = transitionProgress * transitionProgress * (3 - 2 * transitionProgress);
+  return blendStickSkeleton(previousSkeleton, nextSkeleton, eased);
+}
+
 export function toWorld(s: StickSkeleton, xC: number, groundY: number, scale: number): StickSkeleton {
   const map = (p: Pt): Pt => ({ x: xC + p.x * scale, y: groundY + (p.y - STICK_GROUND) * scale });
   return {
@@ -286,6 +360,7 @@ export const CharacterFigure: React.FC<{
   style?: CharacterStyle;
   pose?: CharacterPose;
   action?: CharacterAction;
+  actionTrack?: CharacterActionCue[];
   accentRole?: ColorRole;
   accented?: boolean;
   scale?: number;
@@ -295,6 +370,7 @@ export const CharacterFigure: React.FC<{
   style = "flat_cartoon",
   pose = "standing",
   action = "idle",
+  actionTrack = [],
   accentRole = "accent_primary",
   accented = false,
   scale = 1,
@@ -327,7 +403,7 @@ export const CharacterFigure: React.FC<{
   const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
 
   if (stickman) {
-    const skeleton = stickSkeleton({
+    const skeleton = stickSkeletonWithTrack({
       action,
       pose,
       frame,
@@ -335,7 +411,8 @@ export const CharacterFigure: React.FC<{
       phase,
       progress,
       entrance: Math.min(1, popT * 1.6),
-    });
+      durationInFrames,
+    }, actionTrack);
     const hose = 8 * Math.max(0.3, Math.min(1.05, pop));
     const popScale = Math.max(0.02, pop);
     const feetX = skeleton.hip.x;
@@ -610,6 +687,7 @@ export type StickMember = {
   seed: string;
   action: CharacterAction;
   pose: CharacterPose;
+  actionTrack?: CharacterActionCue[];
   accented: boolean;
   stagePosition: "left" | "center" | "right";
 };
@@ -642,7 +720,7 @@ export const StickEnsemble: React.FC<{
     const delay = Math.round(index * brand.motion.stagger_seconds * fps);
     const popT = Math.min(1.15, Math.max(0, (frame - delay) / entranceSpan));
     const progress = durationInFrames > 1 ? Math.min(1, Math.max(0, frame - delay) / (durationInFrames - 1)) : 0;
-    const skeleton = stickSkeleton({
+    const skeleton = stickSkeletonWithTrack({
       action: member.action,
       pose: member.pose,
       frame: frame - delay,
@@ -650,7 +728,8 @@ export const StickEnsemble: React.FC<{
       phase,
       progress,
       entrance: Math.min(1, popT * 1.6),
-    });
+      durationInFrames,
+    }, member.actionTrack);
     return { member, index, phase, popT, skeleton, xC: stageX(member.stagePosition) };
   });
 
