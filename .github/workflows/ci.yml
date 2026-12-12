@@ -53,6 +53,16 @@ jobs:
       - name: Validate Remotion compositions
         working-directory: remotion
         run: npx remotion compositions src/index.ts
+      - name: Render Ink Motion locomotion benchmark
+        working-directory: remotion
+        run: npx remotion render src/index.ts InkLocomotionBenchmark out/ink-locomotion-benchmark.mp4 --codec=h264 --crf=22
+      - name: Upload Ink Motion benchmark video
+        uses: actions/upload-artifact@v4
+        with:
+          name: ink-motion-locomotion-benchmark
+          path: remotion/out/ink-locomotion-benchmark.mp4
+          if-no-files-found: error
+          retention-days: 7
 
   container-build:
     runs-on: ubuntu-24.04
