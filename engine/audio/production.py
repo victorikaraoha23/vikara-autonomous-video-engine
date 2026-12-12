@@ -109,14 +109,14 @@ def plan_job_audio(
             "start_seconds": start,
             "scene_duration_seconds": round(scene_duration, 3),
         }
-        if provider is None:
-            entry.update(status="skipped", reason="no narration provider configured")
-            segment_entries.append(entry)
-            continue
         reused = _reuse_existing(target)
         if reused is not None:
             entry.update(reused=True, **reused)
             sync = fit_segment_to_scene(target, scene_duration, lead_in=lead_in)
+        elif provider is None:
+            entry.update(status="skipped", reason="no narration provider configured")
+            segment_entries.append(entry)
+            continue
         else:
             file_path, probed = _speak_with_retries(
                 provider, segment.text, target, delivery_voice, delivery_speed

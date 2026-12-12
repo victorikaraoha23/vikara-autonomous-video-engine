@@ -514,3 +514,39 @@ class TestMusicIntensityBuilder:
         )
         probed = probe_audio(output)
         assert probed["duration_seconds"] == pytest.approx(4.0, abs=0.1)
+
+
+class TestCachedNarrationWithoutProvider:
+    def test_cached_narration_reused_without_provider(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        from engine.config import get_settings
+        from engine.rendering.ffmpeg import _tool_paths
+
+        ffmpeg, _ = _tool_paths()
+        import subprocess
+
+        narration_dir = tmp_path / "audio" / "narration"
+        narration_dir.mkdir(parents=True)
+        result = subprocess.run(
+            [
+                ffmpeg, "-y", "-v", "error",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5",
+                "-c:a", "libmp3lame", str(narration_dir / "scene_001.mp3"),
+            ],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stderr
+
+        monkeypatch.setattr(get_settings(), "narration_provider", "none")
+        manifest = plan_job_audio(
+            _spec([8.0]),
+            "Some narration.",
+            "job_cached",
+            tmp_path,
+        )
+        assert manifest["segments"][0]["status"] == "validated"
+        assert manifest["segments"][0]["reused"] is True
+        assert manifest["mix"]["narration_segments"] == 1
+        assert manifest["captions"] is not None
+        assert (tmp_path / "captions.srt").is_file()

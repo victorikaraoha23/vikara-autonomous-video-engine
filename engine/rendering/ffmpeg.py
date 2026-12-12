@@ -254,7 +254,7 @@ def burn_subtitles(
     output_path: Path,
     *,
     font_name: str = BUNDLED_FONT_FAMILY,
-    font_size: int = 40,
+    font_size: int = 48,
     margin_vertical: int = 120,
 ) -> Path:
     """Burn SRT captions into the video with a mobile-safe, high-contrast style.
