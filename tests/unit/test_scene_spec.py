@@ -166,3 +166,49 @@ def test_character_action_track_rejects_unsupported_action_and_excess_cues():
         CharacterSpec.model_validate(
             {"action_track": [{"at": index / 13, "action": "idle"} for index in range(13)]}
         )
+
+
+
+def test_character_phone_interaction_accepts_valid_timing():
+    character = CharacterSpec.model_validate(
+        {
+            "style": "stickman",
+            "prop_interaction": {
+                "prop": "phone",
+                "hand": "right",
+                "grasp_at": 0.35,
+                "release_at": 0.82,
+                "transition_seconds": 0.2,
+            },
+        }
+    )
+    assert character.prop_interaction.grasp_at == 0.35
+    assert character.prop_interaction.release_at == 0.82
+
+
+@pytest.mark.parametrize(
+    "interaction",
+    [
+        {"grasp_at": 0.8, "release_at": 0.4},
+        {"grasp_at": 0.3, "release_at": 0.4, "transition_seconds": 0.2},
+        {"grasp_at": 0.3, "release_at": 0.9, "transition_seconds": 0.2},
+    ],
+)
+def test_character_phone_interaction_rejects_invalid_timing(interaction):
+    with pytest.raises(ValidationError):
+        CharacterSpec.model_validate(
+            {"style": "stickman", "prop_interaction": interaction}
+        )
+
+
+def test_character_phone_interaction_requires_stickman():
+    with pytest.raises(ValidationError, match="requires a stickman"):
+        CharacterSpec.model_validate(
+            {
+                "style": "flat_cartoon",
+                "prop_interaction": {
+                    "grasp_at": 0.3,
+                    "release_at": 0.8,
+                },
+            }
+        )
