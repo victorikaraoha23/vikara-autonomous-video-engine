@@ -33,9 +33,37 @@ vi.mock("remotion", async (importOriginal) => {
   };
 });
 
-const { CharacterFigure, SpeechBubble } = await import("../src/components/characters");
+const { CharacterFigure, SpeechBubble, StickEnsemble, springPop } = await import("../src/components/characters");
+const { color } = await import("../src/brand/tokens");
 
 type FigureProps = React.ComponentProps<typeof CharacterFigure> & { frame: number };
+
+type EnsembleProps = React.ComponentProps<typeof StickEnsemble> & { frame: number };
+
+async function renderEnsemble(props: EnsembleProps): Promise<string> {
+  renderState.frame = props.frame;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const { frame: _frame, ...ensembleProps } = props;
+  await act(async () => {
+    root.render(<StickEnsemble {...ensembleProps} />);
+  });
+  const svg = container.querySelector("svg");
+  expect(svg).not.toBeNull();
+  const html = svg!.innerHTML;
+  await act(async () => {
+    root.unmount();
+  });
+  return html;
+}
+
+const stickMember = (seed: string, stagePosition: "left" | "center" | "right") => ({
+  seed,
+  action: "idle" as const,
+  pose: "standing" as const,
+  accented: false,
+  stagePosition,
+});
 
 async function renderFigure(props: FigureProps): Promise<string> {
   renderState.frame = props.frame;
@@ -88,10 +116,37 @@ describe("CharacterFigure", () => {
     expect(stickman).not.toEqual(flat);
   });
 
-  it("keeps the stickman figure line-drawn on a transparent body", async () => {
+  it("draws the stickman as even-hose curves with one line weight", async () => {
     const html = await renderFigure({ style: "stickman" as const, frame: 45 });
-    expect(html).toMatch(/<circle[^>]*fill="transparent"/);
-    expect(html).toMatch(/<path[^>]*fill="transparent"/);
+    expect(html).not.toContain("<line");
+    const quadCount = (html.match(/ Q /g) ?? []).length;
+    expect(quadCount).toBeGreaterThanOrEqual(5);
+    const hoseCount = (html.match(/stroke-width="8"/g) ?? []).length;
+    expect(hoseCount).toBeGreaterThanOrEqual(5);
+    expect(html).toContain(`fill="${color("background_base")}"`);
+    expect(html).toContain(`stroke="${color("text_primary")}"`);
+  });
+
+  it("gives the accented stickman a solid accent head", async () => {
+    const html = await renderFigure({
+      style: "stickman" as const,
+      accented: true,
+      frame: 45,
+    });
+    expect(html).toContain(`fill="${color("accent_primary")}"`);
+  });
+
+  it("pops the stickman in from the ground with spring overshoot", async () => {
+    const early = await renderFigure({ style: "stickman" as const, frame: 5 });
+    const settled = await renderFigure({ style: "stickman" as const, frame: 45 });
+    const scaleOf = (html: string) => {
+      const match = html.match(/scale\(([\d.]+)\)/);
+      return match ? parseFloat(match[1]) : NaN;
+    };
+    expect(springPop(5 / 15)).toBeGreaterThan(1.02);
+    expect(scaleOf(early)).toBeGreaterThan(1.02);
+    expect(scaleOf(settled)).toBeLessThan(1.01);
+    expect(scaleOf(settled)).toBeGreaterThan(0.99);
   });
 
   it("pops the speech bubble in with its text", async () => {
@@ -144,6 +199,60 @@ describe("CharacterFigure", () => {
   it("is deterministic for the same frame", async () => {
     const first = await renderFigure({ action: "walking" as const, frame: 20 });
     const second = await renderFigure({ action: "walking" as const, frame: 20 });
+    expect(second).toEqual(first);
+  });
+});
+
+describe("StickEnsemble", () => {
+  it("draws the system line only when asked", async () => {
+    const members = [stickMember("a", "left"), stickMember("b", "right")];
+    const bare = await renderEnsemble({ members, frame: 45 });
+    const lined = await renderEnsemble({ members, systemLine: true, frame: 45 });
+    expect(bare).not.toContain("<line");
+    expect(lined).toContain("<line");
+  });
+
+  it("runs the accent pulse along the system line over time", async () => {
+    const members = [stickMember("a", "left"), stickMember("b", "right")];
+    const early = await renderEnsemble({
+      members,
+      systemLine: true,
+      accentPulse: true,
+      frame: 20,
+    });
+    const late = await renderEnsemble({
+      members,
+      systemLine: true,
+      accentPulse: true,
+      frame: 70,
+    });
+    expect(early).toContain(`stroke="${color("accent_primary")}"`);
+    expect(late).not.toEqual(early);
+  });
+
+  it("clasps joined hands into continuous curves", async () => {
+    const members = [stickMember("a", "left"), stickMember("b", "right")];
+    const apart = await renderEnsemble({ members, frame: 45 });
+    const joined = await renderEnsemble({ members, joinedHands: true, frame: 45 });
+    expect(joined).not.toEqual(apart);
+  });
+
+  it("is deterministic for the same frame", async () => {
+    const members = [stickMember("a", "left"), stickMember("b", "center"), stickMember("c", "right")];
+    const first = await renderEnsemble({
+      members,
+      systemLine: true,
+      joinedHands: true,
+      accentPulse: true,
+      frame: 33,
+    });
+    const second = await renderEnsemble({
+      members,
+      systemLine: true,
+      joinedHands: true,
+      accentPulse: true,
+      frame: 33,
+    });
     expect(second).toEqual(first);
   });
 });

@@ -9,6 +9,7 @@ from engine.animation.families import (
     CharacterScene,
     CinematicHookScene,
     ConceptDiagramScene,
+    DocumentaryVignetteScene,
     EnvironmentScene,
     InfographicScene,
     KineticTypeScene,
@@ -17,6 +18,23 @@ from engine.animation.families import (
 from engine.director.storyboard import ProductionPlan
 from engine.animation.scene_spec import Scene, VideoSpec
 from engine.rendering.remotion_renderer import composition_for
+
+
+def documentary_vignette(**overrides) -> dict:
+    payload = {
+        "type": "documentary_vignette",
+        "scene_id": "scene_030",
+        "duration_seconds": 6.0,
+        "keyword_label": "CHILDHOOD 50,000 YEARS AGO",
+        "environment": "field",
+        "figures": [
+            {"action": "walking", "pose": "standing", "garment": "hide"},
+            {"action": "idle", "pose": "standing", "garment": "hide"},
+        ],
+        "props": ["fire"],
+    }
+    payload.update(overrides)
+    return payload
 
 
 def hook(**overrides) -> dict:
@@ -368,6 +386,72 @@ class TestCharacterScene:
         )
         assert scene.character.stage_position == "center"
 
+    def test_accented_flags_the_one_figure(self) -> None:
+        payload = character_scene()
+        payload["character"]["accented"] = True
+        scene = CharacterScene.model_validate(payload)
+        assert scene.character.accented is True
+        scene = CharacterScene.model_validate(
+            character_scene(
+                characters=[
+                    {"stage_position": "left", "accented": True},
+                    {"stage_position": "right"},
+                ]
+            )
+        )
+        assert scene.characters[0].accented is True
+
+    def test_rejects_two_accented_figures(self) -> None:
+        with pytest.raises(ValueError, match="one accent"):
+            CharacterScene.model_validate(
+                character_scene(
+                    characters=[
+                        {"stage_position": "left", "accented": True},
+                        {"stage_position": "right", "accented": True},
+                    ]
+                )
+            )
+
+    def test_staging_moves_default_off(self) -> None:
+        scene = CharacterScene.model_validate(
+            {"scene_id": "scene_020", "duration_seconds": 3.0}
+        )
+        assert scene.system_line is False
+        assert scene.joined_hands is False
+        assert scene.accent_pulse is False
+
+    def test_joined_hands_needs_two_stickman_figures(self) -> None:
+        with pytest.raises(ValueError, match="at least two"):
+            CharacterScene.model_validate(character_scene(joined_hands=True))
+        with pytest.raises(ValueError, match="stickman"):
+            CharacterScene.model_validate(
+                character_scene(
+                    characters=[
+                        {"stage_position": "left"},
+                        {"stage_position": "right"},
+                    ],
+                    joined_hands=True,
+                )
+            )
+        scene = CharacterScene.model_validate(
+            character_scene(
+                characters=[
+                    {"stage_position": "left", "style": "stickman"},
+                    {"stage_position": "right", "style": "stickman"},
+                ],
+                joined_hands=True,
+            )
+        )
+        assert scene.joined_hands is True
+
+    def test_accent_pulse_requires_system_line(self) -> None:
+        with pytest.raises(ValueError, match="system_line"):
+            CharacterScene.model_validate(character_scene(accent_pulse=True))
+        scene = CharacterScene.model_validate(
+            character_scene(system_line=True, accent_pulse=True)
+        )
+        assert scene.accent_pulse is True
+
     def test_defaults(self) -> None:
         scene = CharacterScene.model_validate(
             {"scene_id": "scene_020", "duration_seconds": 3.0}
@@ -449,6 +533,88 @@ class TestEnvironmentScene:
 
     def test_dispatches_to_family_scene(self) -> None:
         assert composition_for(EnvironmentScene.model_validate(environment_scene())) == "FamilyScene"
+
+class TestDocumentaryVignetteScene:
+    def test_validates(self) -> None:
+        scene = DocumentaryVignetteScene.model_validate(documentary_vignette())
+        assert scene.keyword_label == "CHILDHOOD 50,000 YEARS AGO"
+        assert scene.environment == "field"
+        assert scene.figures[0].garment == "hide"
+        assert scene.props == ["fire"]
+
+    def test_defaults(self) -> None:
+        scene = DocumentaryVignetteScene.model_validate(
+            {
+                "scene_id": "scene_031",
+                "duration_seconds": 6.0,
+                "keyword_label": "THE FIRST TOOLS",
+                "figures": [{"action": "idle"}],
+            }
+        )
+        assert scene.environment == "field"
+        assert scene.props == []
+        assert scene.figures[0].pose == "standing"
+        assert scene.figures[0].garment == "hide"
+        assert scene.label is None
+
+    def test_keyword_label_must_be_uppercase(self) -> None:
+        with pytest.raises(ValidationError):
+            DocumentaryVignetteScene.model_validate(documentary_vignette(keyword_label="childhood"))
+
+    @pytest.mark.parametrize("environment", ["field", "forest", "camp", "cave", "winter", "river"])
+    def test_environment_vocabulary(self, environment: str) -> None:
+        scene = DocumentaryVignetteScene.model_validate(documentary_vignette(environment=environment))
+        assert scene.environment == environment
+
+    def test_unknown_environment_rejected(self) -> None:
+        with pytest.raises(ValidationError):
+            DocumentaryVignetteScene.model_validate(documentary_vignette(environment="city"))
+
+    @pytest.mark.parametrize("action", ["idle", "walking", "running", "reaching", "pointing", "celebrating"])
+    def test_figure_action_vocabulary(self, action: str) -> None:
+        payload = documentary_vignette()
+        payload["figures"] = [{"action": action}]
+        assert DocumentaryVignetteScene.model_validate(payload).figures[0].action == action
+
+    def test_unknown_figure_action_rejected(self) -> None:
+        payload = documentary_vignette()
+        payload["figures"] = [{"action": "flying"}]
+        with pytest.raises(ValidationError):
+            DocumentaryVignetteScene.model_validate(payload)
+
+    def test_rejects_zero_figures(self) -> None:
+        with pytest.raises(ValidationError):
+            DocumentaryVignetteScene.model_validate(documentary_vignette(figures=[]))
+
+    def test_rejects_more_than_five_figures(self) -> None:
+        figures = [{"action": "idle"} for _ in range(6)]
+        with pytest.raises(ValidationError):
+            DocumentaryVignetteScene.model_validate(documentary_vignette(figures=figures))
+
+    def test_props_vocabulary(self) -> None:
+        scene = DocumentaryVignetteScene.model_validate(
+            documentary_vignette(props=["fire", "tent", "basket", "rock"])
+        )
+        assert len(scene.props) == 4
+
+    def test_unknown_prop_rejected(self) -> None:
+        with pytest.raises(ValidationError):
+            DocumentaryVignetteScene.model_validate(documentary_vignette(props=["lamp"]))
+
+    def test_dispatches_to_documentary_composition(self) -> None:
+        scene = DocumentaryVignetteScene.model_validate(documentary_vignette())
+        assert composition_for(scene) == "DocumentaryScene"
+
+    def test_scene_union_accepts_documentary(self) -> None:
+        spec = VideoSpec.model_validate(
+            {
+                "width": 1080,
+                "height": 1920,
+                "fps": 30,
+                "scenes": [documentary_vignette()],
+            }
+        )
+        assert spec.scenes[0].type == "documentary_vignette"
 
     def test_scene_union_accepts_both(self) -> None:
         spec = VideoSpec.model_validate(

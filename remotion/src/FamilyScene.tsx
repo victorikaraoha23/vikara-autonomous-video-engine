@@ -11,7 +11,7 @@ import { CameraMove, DepthBackdrop, DirectedCamera } from "./components/camera";
 import { BackgroundActionLayer, LightingOverlay } from "./components/lighting";
 import { colorTreatmentFilter, framingTransform, resolveShotExecution, type ShotExecution } from "./lib/shotContract";
 import type { ShotPlan } from "./lib/shotPlan";
-import { CharacterFigure, SceneProp, SpeechBubble, type CharacterAction, type CharacterArchetype, type CharacterPose, type CharacterStyle } from "./components/characters";
+import { CharacterFigure, GroundLine, SceneProp, SpeechBubble, StickEnsemble, type CharacterAction, type CharacterArchetype, type CharacterPose, type CharacterStyle, type StickMember } from "./components/characters";
 import { EnvironmentView, type EnvironmentKind, type EnvironmentMotion } from "./components/environments";
 import { SceneTransition, type TransitionName } from "./components/transitions";
 import { GsapReveal } from "./components/choreography";
@@ -214,8 +214,33 @@ function FamilyBody({
               </div>
             </GsapReveal>
           ) : null}
+          {ensemble.length > 0 &&
+          ensemble.every((member) => String(member.style ?? character.style ?? "flat_cartoon") === "stickman") ? (
+            <AbsoluteFill>
+              <StickEnsemble
+                members={ensemble.map((member, index) => {
+                  const memberAction = String(member.action ?? "idle");
+                  const resolved =
+                    memberAction === "idle" && shotExecution.subjectAction !== "idle"
+                      ? shotExecution.subjectAction
+                      : memberAction;
+                  return {
+                    seed: `${String(scene.scene_id)}-character-${index}`,
+                    action: resolved as CharacterAction,
+                    pose: String(member.pose ?? "standing") as CharacterPose,
+                    accented: member.accented === true,
+                    stagePosition: String(member.stage_position ?? "center") as StickMember["stagePosition"],
+                  };
+                })}
+                systemLine={scene.system_line === true}
+                joinedHands={scene.joined_hands === true}
+                accentPulse={scene.accent_pulse === true}
+              />
+            </AbsoluteFill>
+          ) : null}
           <GsapReveal delayFrames={3} rise={36}>
-          {ensemble.length > 0 ? (
+          {ensemble.length > 0 &&
+          ensemble.every((member) => String(member.style ?? character.style ?? "flat_cartoon") === "stickman") ? null : ensemble.length > 0 ? (
             <AbsoluteFill
               style={{
                 alignItems: "flex-end",
@@ -269,10 +294,14 @@ function FamilyBody({
                 pose={String(character.pose ?? "standing") as CharacterPose}
                 action={characterAction as CharacterAction}
                 accentRole={(character.accent_role ?? "accent_primary") as never}
+                accented={(character.accented as unknown) === true}
               />
             </AbsoluteFill>
           )}
           </GsapReveal>
+          {ensemble.length === 0 && String(character.style ?? "flat_cartoon") === "stickman" && scene.system_line === true ? (
+            <GroundLine accentPulse={scene.accent_pulse === true} />
+          ) : null}
           {scene.label ? (
             <GsapReveal delayFrames={0} rise={20} style={{ alignItems: "flex-start" }}>
               <div style={{ ...labelStyle, position: "absolute", top: brand.composition.safe_area.top + 24, left: 80, right: 80 }}>

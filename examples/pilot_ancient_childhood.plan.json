@@ -1,0 +1,543 @@
+{
+  "title": "The First Childhood: Growing Up 50,000 Years Ago",
+  "brief": "A 90-second vertical stickman history documentary about what childhood was like 50,000 years ago, told through one real child: the Dederiyeh child from Syria. Moving from the open plain into winter, hunger, and the first classroom of watching adults, ending on the method of learning we still use today.",
+  "audience": "TikTok and YouTube Shorts viewers who enjoy history and anthropology storytelling",
+  "narration_script": "Five years old. No toys, no school, no home. This is childhood, fifty thousand years ago. Meet the Dederiyeh child, found in a Syrian cave, curled where she fell asleep. She was loved. No school, no playground. A stone age child learned by going where the group went. Her people followed herds for hundreds of kilometres. Her legs were her school bus. The world showed no mercy. Half of all children never lived to grow up. In hard years, adults ate less so the children could eat. Hunger was normal. So how did she learn? Not from teachers. From watching. Every adult was a library. Watch long enough, and small hands copy. One good flake of stone meant dinner. Fire was the other lesson. Feeding it, shielding it, carrying it. Losing it cost everything. Deep in caves, archaeologists still find tiny handprints pressed into the mud. Children, kept close. That childhood built everything you know. Your school still runs on her method: watch, then try. Her story is still being dug out of the dirt. What will today's child leave behind?",
+  "content_understanding": {
+    "subject": "What childhood looked like fifty thousand years ago",
+    "thesis": "A stone age childhood had no school or toys: children survived harsh seasons by staying close, watching adults, and copying them, and that watch-and-try method is still how humans learn",
+    "audience": "Short-form viewers interested in history and anthropology",
+    "takeaways": [
+      "Childhood 50,000 years ago had no toys, school, or permanent home",
+      "Harsh winters and scarcity killed half of all children",
+      "Learning happened by watching and copying adults",
+      "The watch-then-try method survives in how we still learn"
+    ],
+    "emotional_arc": [
+      "intrigue",
+      "recognition",
+      "wonder",
+      "dread",
+      "surprise",
+      "warmth",
+      "gratitude",
+      "resolve"
+    ],
+    "claims_to_verify": [
+      "The Dederiyeh child is a real fossil child found in Syria",
+      "Child mortality in prehistoric populations was very high",
+      "Archaeologists have found children's handprints and traces in caves"
+    ]
+  },
+  "narrative": {
+    "hook": "Five years old, no toys, no school: childhood fifty thousand years ago",
+    "context": "A real child, the Dederiyeh child; no days off, always moving with the group",
+    "development": [
+      "Long migrations on foot across rivers and ridges",
+      "Harsh winters and scarcity that half the children did not survive",
+      "The first classroom: watching adults, then copying them with stone and fire"
+    ],
+    "key_insight": "Every adult was a walking encyclopedia and attention was free: watching, not teaching, was the whole curriculum",
+    "resolution": "That childhood built our world; school still runs on the same watch-then-try method",
+    "cta": "Ask the viewer what a child of today will leave behind"
+  },
+  "beats": [
+    {
+      "role": "hook",
+      "scene_ids": [
+        "scene_001"
+      ],
+      "purpose": "Promise an untold story with one striking fact about ice age childhood"
+    },
+    {
+      "role": "curiosity",
+      "scene_ids": [
+        "scene_002"
+      ],
+      "purpose": "Anchor the story in one real, loved child from the archaeological record"
+    },
+    {
+      "role": "context",
+      "scene_ids": [
+        "scene_003",
+        "scene_004"
+      ],
+      "purpose": "Show the shape of childhood: no school, always moving with the group"
+    },
+    {
+      "role": "conflict",
+      "scene_ids": [
+        "scene_005"
+      ],
+      "purpose": "Introduce the enemy: the long winter that decided who survived"
+    },
+    {
+      "role": "escalation",
+      "scene_ids": [
+        "scene_006"
+      ],
+      "purpose": "Deepen the cost: scarcity, hunger, and the group eating less for the children"
+    },
+    {
+      "role": "revelation",
+      "scene_ids": [
+        "scene_007"
+      ],
+      "purpose": "Turn the story: the classroom was the adults themselves, learning by watching"
+    },
+    {
+      "role": "explanation",
+      "scene_ids": [
+        "scene_008",
+        "scene_009"
+      ],
+      "purpose": "Explain the two great lessons: knapping stone and keeping fire alive"
+    },
+    {
+      "role": "reflection",
+      "scene_ids": [
+        "scene_010"
+      ],
+      "purpose": "Pause on the handprints: the most human evidence we have"
+    },
+    {
+      "role": "resolution",
+      "scene_ids": [
+        "scene_011"
+      ],
+      "purpose": "Connect her method to the viewer's own learning today"
+    },
+    {
+      "role": "cta",
+      "scene_ids": [
+        "scene_012"
+      ],
+      "purpose": "Close with a question that invites comments"
+    }
+  ],
+  "spec": {
+    "spec_version": "1",
+    "title": "The First Childhood: Growing Up 50,000 Years Ago",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "scenes": [
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_001",
+        "duration_seconds": 8.0,
+        "transition_in": "cut",
+        "transition_out": "scale_blend",
+        "keyword_label": "CHILDHOOD, ICE AGE",
+        "environment": "field",
+        "figures": [
+          {
+            "action": "walking",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [],
+        "narration": "Five years old. No toys, no school, no home. This is childhood, fifty thousand years ago.",
+        "shot": {
+          "shot_type": "establishing",
+          "camera_movement": "drift",
+          "framing": "one small figure crossing an open grassland",
+          "subject": "one small figure crossing an open grassland",
+          "subject_action": "a child walks alone through tall grass",
+          "environment": "a wide warm plain under a pale sky",
+          "intent": "Cold open: one small figure against a big empty world, promising the untold story of the first childhood."
+        }
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_002",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "A REAL CHILD",
+        "environment": "camp",
+        "figures": [
+          {
+            "action": "idle",
+            "pose": "sitting",
+            "garment": "hide"
+          },
+          {
+            "action": "idle",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [
+          "fire"
+        ],
+        "narration": "Meet the Dederiyeh child, found in a Syrian cave, curled where she fell asleep. She was loved.",
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "push_in",
+          "framing": "a child resting beside a sleeping adult",
+          "subject": "a child resting beside a sleeping adult",
+          "subject_action": "a child sits still while an adult stands watch",
+          "environment": "a hide tent camp glowing with firelight",
+          "intent": "Make it human immediately: a real child with a name-place and a family around a fire."
+        },
+        "audio_events": [
+          {
+            "event": "pop",
+            "at": 0.1
+          }
+        ]
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_003",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "NO DAYS OFF",
+        "environment": "field",
+        "figures": [
+          {
+            "action": "walking",
+            "pose": "standing",
+            "garment": "hide"
+          },
+          {
+            "action": "walking",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [
+          "spear"
+        ],
+        "narration": "No school, no playground. A stone age child learned by going where the group went.",
+        "shot": {
+          "shot_type": "wide",
+          "camera_movement": "pan_right",
+          "framing": "a child and an adult moving across open land",
+          "subject": "a child and an adult moving across open land",
+          "subject_action": "two figures walk together across the plain",
+          "environment": "open grassland stretching to the horizon",
+          "intent": "Context: childhood meant following the group, learning the land by moving through it."
+        }
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_004",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "BORN TO WALK",
+        "environment": "river",
+        "figures": [
+          {
+            "action": "walking",
+            "pose": "standing",
+            "garment": "hide"
+          },
+          {
+            "action": "idle",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [],
+        "narration": "Her people followed herds for hundreds of kilometres. Her legs were her school bus.",
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "drift",
+          "framing": "a child crossing a shallow river behind an adult",
+          "subject": "a child crossing a shallow river behind an adult",
+          "subject_action": "a child walks through water following an adult",
+          "environment": "a shallow river band crossing the plain",
+          "intent": "Show the scale of their world: a child on the move across rivers and ridges."
+        }
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_005",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "HARSH WINTER",
+        "environment": "winter",
+        "figures": [
+          {
+            "action": "idle",
+            "pose": "hunched",
+            "garment": "hide"
+          },
+          {
+            "action": "idle",
+            "pose": "hunched",
+            "garment": "hide"
+          }
+        ],
+        "props": [],
+        "narration": "The world showed no mercy. Half of all children never lived to grow up.",
+        "shot": {
+          "shot_type": "wide",
+          "camera_movement": "pull_back",
+          "framing": "two hunched figures in falling snow",
+          "subject": "two hunched figures in falling snow",
+          "subject_action": "two figures stand frozen in the snow",
+          "environment": "a bare winter plain under grey-white sky",
+          "intent": "Conflict: the season that decided who survived; snow falling on small hunched figures."
+        },
+        "audio_events": [
+          {
+            "event": "whoosh",
+            "at": 0.15
+          }
+        ]
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_006",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "SCARCITY",
+        "environment": "cave",
+        "figures": [
+          {
+            "action": "idle",
+            "pose": "hunched",
+            "garment": "hide"
+          },
+          {
+            "action": "idle",
+            "pose": "hunched",
+            "garment": "hide"
+          }
+        ],
+        "props": [
+          "basket"
+        ],
+        "narration": "In hard years, adults ate less so the children could eat. Hunger was normal.",
+        "shot": {
+          "shot_type": "close_up",
+          "camera_movement": "push_in",
+          "framing": "figures sheltering inside a cave mouth",
+          "subject": "figures sheltering inside a cave mouth",
+          "subject_action": "figures stand still, waiting out the hunger",
+          "environment": "a rock shelter framing the two figures",
+          "intent": "Escalation: scarcity as a shared sacrifice, framed by the cave walls that kept them alive."
+        }
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_007",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "THE FIRST CLASSROOM",
+        "environment": "camp",
+        "figures": [
+          {
+            "action": "presenting",
+            "pose": "standing",
+            "garment": "hide"
+          },
+          {
+            "action": "thinking",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [
+          "rock"
+        ],
+        "narration": "So how did she learn? Not from teachers. From watching. Every adult was a library.",
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "drift",
+          "framing": "a child watching an adult demonstrate",
+          "subject": "a child watching an adult demonstrate",
+          "subject_action": "an adult presents while a child watches, thinking",
+          "environment": "a camp lit by low firelight",
+          "intent": "Revelation: the first classroom had no walls; watching adults was the entire curriculum."
+        },
+        "audio_events": [
+          {
+            "event": "pop",
+            "at": 0.2
+          }
+        ]
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_008",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "STONE TEACHERS",
+        "environment": "field",
+        "figures": [
+          {
+            "action": "reaching",
+            "pose": "standing",
+            "garment": "hide"
+          },
+          {
+            "action": "reaching",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [
+          "rock",
+          "spear"
+        ],
+        "narration": "Watch long enough, and small hands copy. One good flake of stone meant dinner.",
+        "shot": {
+          "shot_type": "close_up",
+          "camera_movement": "push_in",
+          "framing": "two pairs of hands working stone",
+          "subject": "two pairs of hands working stone",
+          "subject_action": "an adult reaches and a child reaches, copying the gesture",
+          "environment": "a sunlit knapping spot on the plain",
+          "intent": "Explanation: apprenticeship in one image, small hands copying big hands strike by strike."
+        }
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_009",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "FIRE IS LIFE",
+        "environment": "camp",
+        "figures": [
+          {
+            "action": "reaching",
+            "pose": "standing",
+            "garment": "hide"
+          },
+          {
+            "action": "idle",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [
+          "fire"
+        ],
+        "narration": "Fire was the other lesson. Feeding it, shielding it, carrying it. Losing it cost everything.",
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "static",
+          "framing": "a child tending a small fire under supervision",
+          "subject": "a child tending a small fire under supervision",
+          "subject_action": "an adult reaches toward the fire while a child waits",
+          "environment": "a night camp built around a small flame",
+          "intent": "Explanation: fire as a living responsibility handed down to children."
+        },
+        "audio_events": [
+          {
+            "event": "impact",
+            "at": 0.6
+          }
+        ]
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_010",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "SMALL HANDS",
+        "environment": "cave",
+        "figures": [
+          {
+            "action": "reaching",
+            "pose": "sitting",
+            "garment": "none"
+          },
+          {
+            "action": "idle",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [
+          "rock"
+        ],
+        "narration": "Deep in caves, archaeologists still find tiny handprints pressed into the mud. Children, kept close.",
+        "shot": {
+          "shot_type": "close_up",
+          "camera_movement": "drift",
+          "framing": "a small hand pressed against the cave wall",
+          "subject": "a small hand pressed against the cave wall",
+          "subject_action": "a child reaches out, touching the cave wall",
+          "environment": "the deep quiet of a cave interior",
+          "intent": "Reflection: the most human image we have, a child's handprint preserved for millennia."
+        }
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_011",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "scale_blend",
+        "keyword_label": "YOUR INHERITANCE",
+        "environment": "forest",
+        "figures": [
+          {
+            "action": "walking",
+            "pose": "standing",
+            "garment": "hide"
+          },
+          {
+            "action": "walking",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [],
+        "narration": "That childhood built everything you know. Your school still runs on her method: watch, then try.",
+        "shot": {
+          "shot_type": "wide",
+          "camera_movement": "pan_left",
+          "framing": "a child and an adult walking into the trees",
+          "subject": "a child and an adult walking into the trees",
+          "subject_action": "two figures walk together toward the treeline",
+          "environment": "a quiet forest edge at the end of the plain",
+          "intent": "Resolution: her world did not disappear; it became the way we still learn."
+        }
+      },
+      {
+        "type": "documentary_vignette",
+        "scene_id": "scene_012",
+        "duration_seconds": 8.0,
+        "transition_in": "scale_blend",
+        "transition_out": "cut",
+        "keyword_label": "THE STORY GOES ON",
+        "environment": "field",
+        "figures": [
+          {
+            "action": "celebrating",
+            "pose": "standing",
+            "garment": "hide"
+          }
+        ],
+        "props": [
+          "fire"
+        ],
+        "narration": "Her story is still being dug out of the dirt. What will today's child leave behind?",
+        "shot": {
+          "shot_type": "medium",
+          "camera_movement": "push_in",
+          "framing": "one child figure beside a small fire",
+          "subject": "one child figure beside a small fire",
+          "subject_action": "a child celebrates, alive and unafraid",
+          "environment": "the same warm plain the story began on",
+          "intent": "Close the loop and hand the viewer a question worth answering in the comments."
+        }
+      }
+    ]
+  },
+  "format": "history_documentary"
+}

@@ -11,6 +11,7 @@ from engine.animation.scene_spec import VideoSpec
 from engine.animation.timeline import build_timeline
 from engine.assets.planner import plan_job_assets
 from engine.audio.production import plan_job_audio
+from engine.audio.sync import retime_spec_to_narration
 from engine.config import get_settings
 from engine.qa.contact_sheet import build_contact_sheet
 from engine.qa.creative import CATEGORY_WEIGHTS, compute_scorecard, run_creative_review, sample_frames
@@ -399,6 +400,12 @@ class Worker:
             qa_budget = self.settings.qa_max_creative_revisions
         self._prepare_assets(job, spec)
         audio_path = self._prepare_audio(job, spec, beat_roles=beat_roles)
+        retimed = retime_spec_to_narration(
+            spec, job_dir(job.id) / "audio" / "narration"
+        )
+        if retimed is not None:
+            spec = retimed
+            audio_path = self._prepare_audio(job, spec, beat_roles=beat_roles)
         self.jobs.update(job.id, stage="render")
         self.stages.upsert_started(job.id, "render")
         profile = normalise_profile(

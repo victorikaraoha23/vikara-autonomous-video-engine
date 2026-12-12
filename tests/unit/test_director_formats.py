@@ -37,6 +37,18 @@ def test_unknown_format_is_rejected() -> None:
 def test_format_names_include_defaults() -> None:
     assert "standard" in FORMAT_NAMES
     assert "short_explainer" in FORMAT_NAMES
+    assert "history_documentary" in FORMAT_NAMES
+
+
+def test_history_documentary_format_shape() -> None:
+    fmt = get_format("history_documentary")
+    assert fmt.min_scene_seconds == 5.0
+    assert fmt.max_scene_seconds == 8.0
+    assert "TikTok 9:16" in fmt.guidance
+    assert "documentary_vignette" in fmt.guidance
+    block = format_guidance_block("history_documentary", 90.0)
+    assert "Format preset: history_documentary" in block
+    assert "90 seconds" in block
 
 
 def test_short_explainer_prompt_includes_gag_arc() -> None:

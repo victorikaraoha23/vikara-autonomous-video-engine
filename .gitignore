@@ -21,3 +21,6 @@ remotion/.chrome-libs/
 assets/.fontconfig-cache/
 assets/fc-cache/
 pilot-doc-out/
+assets/.fontconfig-cache/
+.remotion/
+assets/fc-cache/

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from engine.animation.families import REMOTION_FAMILY_TYPES
 from engine.animation.scene_spec import VideoSpec
+from engine.director.formats import SINGLE_FAMILY_FORMATS
 from engine.director.storyboard_check import storyboard_errors
 from engine.director.understanding import ContentUnderstanding, NarrativeBeat, NarrativeStructure
 
@@ -46,6 +47,7 @@ class ProductionPlan(BaseModel):
     content_understanding: ContentUnderstanding | None = None
     narrative: NarrativeStructure | None = None
     beats: list[NarrativeBeat] = Field(default_factory=list, max_length=12)
+    format: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def check_narration_binding(self) -> ProductionPlan:
@@ -77,6 +79,8 @@ class ProductionPlan(BaseModel):
 
     @model_validator(mode="after")
     def check_storyboard_composition(self) -> ProductionPlan:
+        if self.format in SINGLE_FAMILY_FORMATS:
+            return self
         streak = 0
         previous: str | None = None
         for scene in self.spec.scenes:

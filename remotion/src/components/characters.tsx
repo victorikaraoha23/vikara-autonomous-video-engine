@@ -20,7 +20,9 @@ export type CharacterAction =
 
 const DEG = Math.PI / 180;
 
-function limb(
+export type Pt = { x: number; y: number };
+
+export function limb(
   x: number,
   y: number,
   length: number,
@@ -30,11 +32,253 @@ function limb(
   return [x + Math.sin(a) * length, y + Math.cos(a) * length];
 }
 
+export function rotate(p: Pt, deg: number): Pt {
+  const a = deg * DEG;
+  return {
+    x: p.x * Math.cos(a) - p.y * Math.sin(a),
+    y: p.x * Math.sin(a) + p.y * Math.cos(a),
+  };
+}
+
+export function ctrl(a: Pt, joint: Pt, b: Pt): Pt {
+  const mx = (a.x + b.x) / 2;
+  const my = (a.y + b.y) / 2;
+  return { x: mx + (joint.x - mx) * 0.8, y: my + (joint.y - my) * 0.8 };
+}
+
+function r2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function quadPath(a: Pt, joint: Pt, b: Pt): string {
+  const c = ctrl(a, joint, b);
+  return `M ${r2(a.x)} ${r2(a.y)} Q ${r2(c.x)} ${r2(c.y)} ${r2(b.x)} ${r2(b.y)}`;
+}
+
+export function springPop(t: number): number {
+  const x = Math.max(0, Math.min(1.15, t));
+  if (x >= 1.15) return 1;
+  return 1 - Math.exp(-5.2 * x) * Math.cos(9.5 * x);
+}
+
 function strokeStyle(archetype: CharacterArchetype, accent: string): string {
   if (archetype === "shadow") return "none";
   if (archetype === "outline") return color("text_secondary");
   return accent;
 }
+
+export type StickSkeleton = {
+  groundY: number;
+  hip: Pt;
+  neck: Pt;
+  spineCtrl: Pt;
+  headC: Pt;
+  headR: number;
+  armRoot: Pt;
+  legRoot: Pt;
+  arms: { side: number; s: Pt; e: Pt; h: Pt }[];
+  legs: { side: number; h: Pt; k: Pt; f: Pt }[];
+};
+
+const UPPER_ARM = 58;
+const FOREARM = 52;
+const THIGH = 68;
+const SHIN = 62;
+const HEAD_R = 27;
+export const STICK_GROUND = 116;
+
+export type StickOptions = {
+  action: CharacterAction;
+  pose: CharacterPose;
+  frame: number;
+  fps: number;
+  phase: number;
+  progress: number;
+  entrance: number;
+  suppressArm?: number;
+  armAngles?: Partial<Record<"1" | "-1", { a1: number; a2: number }>>;
+};
+
+export function stickSkeleton(opts: StickOptions): StickSkeleton {
+  const { action, pose, frame, fps, phase, progress, entrance } = opts;
+  const sitting = pose === "sitting";
+  const hunched = pose === "hunched";
+  const hunch = hunched ? 1 : 0;
+
+  const breathe =
+    Math.sin((frame / fps) * 1.6 + phase) * 2 * (action === "hesitating" ? 0.35 : 1);
+  const stride = Math.sin((frame / fps) * 4.4 + phase);
+
+  let bodyX = 0;
+  let bodyY = 0;
+  let bodyLean = 0;
+  let legPhase = 0;
+  let armPhase = 0;
+
+  if (action === "walking") {
+    legPhase = stride;
+    armPhase = -stride;
+    bodyY = -Math.abs(stride) * 5;
+  } else if (action === "running") {
+    const sprint = Math.sin((frame / fps) * 8.2 + phase);
+    legPhase = sprint;
+    armPhase = -sprint * 1.15;
+    bodyY = -Math.abs(sprint) * 7;
+    bodyLean = 13;
+  } else if (action === "celebrating") {
+    bodyY = -Math.abs(Math.sin((frame / fps) * 5 + phase)) * 10;
+  } else if (action === "thinking") {
+    bodyX = Math.sin(progress * Math.PI * 2 + phase) * 4;
+  } else if (action === "hesitating") {
+    const wobble = Math.sin(progress * Math.PI * 2 + phase);
+    bodyX = wobble * 26;
+    legPhase = wobble * 0.5;
+    armPhase = -wobble * 0.5;
+  } else if (action === "turning") {
+    bodyLean = Math.min(1, progress / 0.35) * 8;
+  }
+
+  const hipY = sitting ? 40 : 0;
+  const tilt = hunch ? 14 : bodyLean;
+  const hip: Pt = { x: bodyX, y: -20 + hipY + bodyY };
+  const shoulderY = -150 + (hunch ? 10 : 0) + breathe * 0.2 + bodyY - (action === "hesitating" ? 4 : 0);
+
+  const neck = {
+    x: hip.x + rotate({ x: 0, y: shoulderY - 6 - hip.y }, tilt).x,
+    y: hip.y + rotate({ x: 0, y: shoulderY - 6 - hip.y }, tilt).y,
+  };
+  const armRoot = {
+    x: hip.x + rotate({ x: 0, y: shoulderY + 6 - hip.y }, tilt).x,
+    y: hip.y + rotate({ x: 0, y: shoulderY + 6 - hip.y }, tilt).y,
+  };
+  const legRoot: Pt = { x: hip.x, y: hip.y };
+
+  const spineMid = { x: (hip.x + neck.x) / 2 + Math.sin(tilt * DEG) * 10, y: (hip.y + neck.y) / 2 + 4 };
+
+  const headTilt =
+    tilt + (action === "thinking" ? 12 : 0) + Math.sin((frame / fps) * 1.3 + phase) * 2;
+  const headOffset = rotate({ x: 0, y: -33 }, headTilt);
+  const headC: Pt = { x: neck.x + headOffset.x, y: neck.y + headOffset.y };
+
+  const armAngle = (side: number) => 14 * side + armPhase * 22 * side;
+  const reachAngle = action === "reaching" ? -118 * entrance : null;
+
+  const armAngles = (side: number): [number, number] => {
+    const override = opts.armAngles?.[String(side) as "1" | "-1"];
+    if (override) return [override.a1, override.a2];
+    if (reachAngle !== null && side > 0) return [reachAngle, reachAngle - 14];
+    if (action === "pointing" && side > 0) {
+      const a1 = -95 + Math.sin((frame / fps) * 2 + phase) * 3;
+      return [a1, a1];
+    }
+    if (action === "thinking" && side > 0) {
+      return [40, -140 + Math.sin((frame / fps) * 1.1 + phase) * 2];
+    }
+    if (action === "celebrating" || action === "presenting") {
+      const lift = action === "celebrating" ? 115 : 75;
+      const base = action === "celebrating" ? 40 : 55;
+      const a1 = (base + lift * entrance) * side;
+      return [a1, a1 + (action === "presenting" ? 20 : 15) * side];
+    }
+    return [armAngle(side), armAngle(side) + 6 * side];
+  };
+
+  const kneeBend = (side: number) =>
+    sitting
+      ? 86
+      : Math.max(0, -legPhase * 18 * side) +
+        (action === "walking" ? 12 : action === "running" ? 30 : 4);
+
+  const arms = ([-1, 1] as const)
+    .filter((side) => opts.suppressArm !== side)
+    .map((side) => {
+      const [a1, a2] = armAngles(side);
+      const [ex, ey] = limb(armRoot.x, armRoot.y, UPPER_ARM, a1);
+      const [hx, hy] = limb(ex, ey, FOREARM, a2);
+      return { side, s: armRoot, e: { x: ex, y: ey }, h: { x: hx, y: hy } };
+    });
+
+  const legs = ([-1, 1] as const).map((side) => {
+    const a1 = legPhase * 26 * side + (sitting ? 78 * side : 2 * side);
+    const [kx, ky] = limb(legRoot.x, legRoot.y, THIGH, a1);
+    const [fx, fy] = limb(kx, ky, SHIN, a1 - kneeBend(side));
+    return { side, h: legRoot, k: { x: kx, y: ky }, f: { x: fx, y: fy } };
+  });
+
+  return {
+    groundY: STICK_GROUND,
+    hip,
+    neck,
+    spineCtrl: spineMid,
+    headC,
+    headR: HEAD_R,
+    armRoot,
+    legRoot,
+    arms,
+    legs,
+  };
+}
+
+export function toWorld(s: StickSkeleton, xC: number, groundY: number, scale: number): StickSkeleton {
+  const map = (p: Pt): Pt => ({ x: xC + p.x * scale, y: groundY + (p.y - STICK_GROUND) * scale });
+  return {
+    groundY,
+    hip: map(s.hip),
+    neck: map(s.neck),
+    spineCtrl: map(s.spineCtrl),
+    headC: map(s.headC),
+    headR: s.headR * scale,
+    armRoot: map(s.armRoot),
+    legRoot: map(s.legRoot),
+    arms: s.arms.map((a) => ({ side: a.side, s: map(a.s), e: map(a.e), h: map(a.h) })),
+    legs: s.legs.map((l) => ({ side: l.side, h: map(l.h), k: map(l.k), f: map(l.f) })),
+  };
+}
+
+export const StickInk: React.FC<{
+  skeleton: StickSkeleton;
+  stroke: string;
+  headFill: string;
+  hose: number;
+  shadowColor: string;
+  shadowOpacity: number;
+}> = ({ skeleton, stroke, headFill, hose, shadowColor, shadowOpacity }) => {
+  const { hip, neck, spineCtrl, headC, headR, armRoot, legRoot, arms, legs, groundY } = skeleton;
+  return (
+    <>
+      <ellipse
+        cx={hip.x}
+        cy={groundY + 6}
+        rx={90 * (hose / 8)}
+        ry={12 * (hose / 8)}
+        fill={shadowColor}
+        opacity={shadowOpacity}
+      />
+      <path d={quadPath(hip, spineCtrl, neck)} fill="none" stroke={stroke} strokeWidth={hose} strokeLinecap="round" />
+      {legs.map((l) => (
+        <path
+          key={`leg-${l.side}`}
+          d={quadPath(l.h, l.k, l.f)}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={hose}
+          strokeLinecap="round"
+        />
+      ))}
+      {arms.map((a) => (
+        <path
+          key={`arm-${a.side}`}
+          d={quadPath(a.s, a.e, a.h)}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={hose}
+          strokeLinecap="round"
+        />
+      ))}
+      <circle cx={headC.x} cy={headC.y} r={headR} fill={headFill} stroke={stroke} strokeWidth={hose} />
+    </>
+  );
+};
 
 export const CharacterFigure: React.FC<{
   seed?: string;
@@ -43,6 +287,7 @@ export const CharacterFigure: React.FC<{
   pose?: CharacterPose;
   action?: CharacterAction;
   accentRole?: ColorRole;
+  accented?: boolean;
   scale?: number;
 }> = ({
   seed = "character",
@@ -51,6 +296,7 @@ export const CharacterFigure: React.FC<{
   pose = "standing",
   action = "idle",
   accentRole = "accent_primary",
+  accented = false,
   scale = 1,
 }) => {
   const frame = useCurrentFrame();
@@ -74,8 +320,51 @@ export const CharacterFigure: React.FC<{
   const randoms = seededFloats(seed, 2);
   const phase = randoms[0] * Math.PI * 2;
 
+  const entranceSpan = Math.max(1, Math.round(brand.motion.entrance_seconds * fps));
+  const popT = Math.min(1.15, frame / entranceSpan);
+  const pop = springPop(popT);
   const entrance = entranceProgress(frame, fps);
   const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
+
+  if (stickman) {
+    const skeleton = stickSkeleton({
+      action,
+      pose,
+      frame,
+      fps,
+      phase,
+      progress,
+      entrance: Math.min(1, popT * 1.6),
+    });
+    const hose = 8 * Math.max(0.3, Math.min(1.05, pop));
+    const popScale = Math.max(0.02, pop);
+    const feetX = skeleton.hip.x;
+    return (
+      <svg
+        width={340 * scale}
+        height={420 * scale}
+        viewBox="-170 -260 340 420"
+        style={{
+          transform: `scaleX(${action === "turning" ? 1 - Math.min(1, progress / 0.35) * 0.55 : 1})`,
+          overflow: "visible",
+        }}
+      >
+        <g
+          transform={`translate(${feetX} ${STICK_GROUND}) scale(${r2(popScale)}) translate(${-feetX} ${-STICK_GROUND})`}
+          opacity={Math.min(1, popT * 3)}
+        >
+          <StickInk
+            skeleton={skeleton}
+            stroke={stroke}
+            headFill={accented ? accent : color("background_base")}
+            hose={hose}
+            shadowColor={archetype === "shadow" ? accent : color("background_ink")}
+            shadowOpacity={archetype === "shadow" ? 0.16 * pop : 0.3 * pop}
+          />
+        </g>
+      </svg>
+    );
+  }
 
   const breathe = Math.sin((frame / fps) * 1.6 + phase) * 2 * (action === "hesitating" ? 0.35 : 1);
   const stride = Math.sin((frame / fps) * 4.4 + phase);
@@ -309,6 +598,214 @@ export const CharacterFigure: React.FC<{
           strokeWidth={2.4}
           opacity={0.85}
         />
+      ) : null}
+    </svg>
+  );
+};
+
+export const STICK_LINE_X0 = 120;
+export const STICK_LINE_X1 = 960;
+
+export type StickMember = {
+  seed: string;
+  action: CharacterAction;
+  pose: CharacterPose;
+  accented: boolean;
+  stagePosition: "left" | "center" | "right";
+};
+
+export const StickEnsemble: React.FC<{
+  members: StickMember[];
+  systemLine?: boolean;
+  joinedHands?: boolean;
+  accentPulse?: boolean;
+}> = ({ members, systemLine = false, joinedHands = false, accentPulse = false }) => {
+  const frame = useCurrentFrame();
+  const { durationInFrames, fps } = useVideoConfig();
+  const accent = color("accent_primary");
+  const ink = color("text_primary");
+  const W = 1080;
+  const H = 1920;
+  const memberScale = members.length > 2 ? 0.82 : 1;
+  const stageX = (position: string) =>
+    (position === "left" ? 0.19 : position === "right" ? 0.81 : 0.5) * W;
+  const groundY = H - 304 * memberScale;
+
+  const duration = durationInFrames / fps;
+  const pulseT = accentPulse ? Math.min(1, frame / fps / Math.max(0.5, duration * 0.75)) : 0;
+  const pulseX = STICK_LINE_X0 + pulseT * (STICK_LINE_X1 - STICK_LINE_X0);
+
+  const skeletons = members.map((member, index) => {
+    const randoms = seededFloats(member.seed, 2);
+    const phase = randoms[0] * Math.PI * 2;
+    const entranceSpan = Math.max(1, Math.round(brand.motion.entrance_seconds * fps));
+    const delay = Math.round(index * brand.motion.stagger_seconds * fps);
+    const popT = Math.min(1.15, Math.max(0, (frame - delay) / entranceSpan));
+    const progress = durationInFrames > 1 ? Math.min(1, Math.max(0, frame - delay) / (durationInFrames - 1)) : 0;
+    const skeleton = stickSkeleton({
+      action: member.action,
+      pose: member.pose,
+      frame: frame - delay,
+      fps,
+      phase,
+      progress,
+      entrance: Math.min(1, popT * 1.6),
+    });
+    return { member, index, phase, popT, skeleton, xC: stageX(member.stagePosition) };
+  });
+
+  const world = (entry: (typeof skeletons)[number]) =>
+    toWorld(entry.skeleton, entry.xC, groundY, memberScale);
+
+  const ordered = [...skeletons].sort((a, b) => a.xC - b.xC);
+  const orderOf = new Map(ordered.map((entry, position) => [entry.index, position]));
+  const claspedSides = (entry: (typeof skeletons)[number]): number[] => {
+    if (!joinedHands) return [];
+    const position = orderOf.get(entry.index) ?? 0;
+    const sides: number[] = [];
+    if (position < ordered.length - 1) sides.push(1);
+    if (position > 0) sides.push(-1);
+    return sides;
+  };
+
+  const toWorldPt = (entry: (typeof skeletons)[number], p: Pt): Pt => ({
+    x: entry.xC + p.x * memberScale,
+    y: groundY + (p.y - STICK_GROUND) * memberScale,
+  });
+
+  const clasps: { d: string; opacity: number }[] = [];
+  if (joinedHands) {
+    for (let i = 0; i < ordered.length - 1; i += 1) {
+      const ea = ordered[i];
+      const eb = ordered[i + 1];
+      const [ax, ay] = limb(ea.skeleton.armRoot.x, ea.skeleton.armRoot.y, UPPER_ARM, 36);
+      const [ahx, ahy] = limb(ax, ay, FOREARM, 55);
+      const [bx, by] = limb(eb.skeleton.armRoot.x, eb.skeleton.armRoot.y, UPPER_ARM, -36);
+      const [bhx, bhy] = limb(bx, by, FOREARM, -55);
+      const sa = toWorldPt(ea, ea.skeleton.armRoot);
+      const sea = toWorldPt(ea, { x: ax, y: ay });
+      const sha = toWorldPt(ea, { x: ahx, y: ahy });
+      const sb = toWorldPt(eb, eb.skeleton.armRoot);
+      const seb = toWorldPt(eb, { x: bx, y: by });
+      const shb = toWorldPt(eb, { x: bhx, y: bhy });
+      const clasp: Pt = { x: (sha.x + shb.x) / 2, y: (sha.y + shb.y) / 2 };
+      const dx = clasp.x - sea.x;
+      const dy = clasp.y - sea.y;
+      const lenA = Math.max(1, Math.hypot(dx, dy));
+      const lenB = Math.max(1, Math.hypot(clasp.x - seb.x, clasp.y - seb.y));
+      const elbowB: Pt = {
+        x: clasp.x - (dx / lenA) * lenB,
+        y: clasp.y - (dy / lenA) * lenB,
+      };
+      clasps.push({ d: quadPath(sa, sea, clasp), opacity: Math.min(springPop(ea.popT), springPop(eb.popT)) });
+      clasps.push({ d: quadPath(sb, elbowB, clasp), opacity: Math.min(springPop(ea.popT), springPop(eb.popT)) });
+    }
+  }
+
+  const hose = 8 * memberScale;
+
+  return (
+    <svg
+      width="100%"
+      height="100%"
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio="xMidYMax meet"
+      style={{ position: "absolute", inset: 0, overflow: "visible" }}
+    >
+      {systemLine ? (
+        <line
+          x1={STICK_LINE_X0}
+          y1={groundY}
+          x2={STICK_LINE_X1}
+          y2={groundY}
+          stroke={color("text_secondary")}
+          strokeWidth={4}
+          strokeLinecap="round"
+          opacity={0.55}
+        />
+      ) : null}
+      {accentPulse ? (
+        <>
+          <line
+            x1={STICK_LINE_X0}
+            y1={groundY}
+            x2={r2(pulseX)}
+            y2={groundY}
+            stroke={accent}
+            strokeWidth={5}
+            strokeLinecap="round"
+          />
+          <circle cx={r2(pulseX)} cy={groundY} r={7} fill={accent} />
+        </>
+      ) : null}
+      {skeletons.map((entry) => {
+        const s = world(entry);
+        const pop = springPop(entry.popT);
+        const bump =
+          accentPulse && pulseT > 0 && pulseT < 1
+            ? -16 * Math.exp(-(((pulseX - s.hip.x) / 70) ** 2))
+            : 0;
+        const popScale = Math.max(0.02, pop);
+        const sides = claspedSides(entry);
+        const inkSkeleton =
+          sides.length > 0 ? { ...s, arms: s.arms.filter((arm) => !sides.includes(arm.side)) } : s;
+        return (
+          <g key={`${entry.member.seed}-${entry.index}`} transform={`translate(0 ${r2(bump)})`}>
+            <g
+              transform={`translate(${r2(s.hip.x)} ${r2(groundY)}) scale(${r2(popScale)}) translate(${r2(-s.hip.x)} ${r2(-groundY)})`}
+              opacity={Math.min(1, entry.popT * 3)}
+            >
+              <StickInk
+                skeleton={inkSkeleton}
+                stroke={ink}
+                headFill={entry.member.accented ? accent : color("background_base")}
+                hose={hose * Math.max(0.3, Math.min(1.05, pop))}
+                shadowColor={color("background_ink")}
+                shadowOpacity={0.3 * pop}
+              />
+            </g>
+          </g>
+        );
+      })}
+      {clasps.map((clasp, index) => (
+        <path
+          key={`clasp-${index}`}
+          d={clasp.d}
+          fill="none"
+          stroke={ink}
+          strokeWidth={hose}
+          strokeLinecap="round"
+          opacity={r2(clasp.opacity)}
+        />
+      ))}
+    </svg>
+  );
+};
+
+export const GroundLine: React.FC<{ accentPulse?: boolean }> = ({ accentPulse = false }) => {
+  const frame = useCurrentFrame();
+  const { durationInFrames, fps } = useVideoConfig();
+  const accent = color("accent_primary");
+  const x0 = 390;
+  const x1 = 690;
+  const y = 1466;
+  const duration = durationInFrames / fps;
+  const pulseT = accentPulse ? Math.min(1, frame / fps / Math.max(0.5, duration * 0.75)) : 0;
+  const pulseX = x0 + pulseT * (x1 - x0);
+  return (
+    <svg
+      width="100%"
+      height="100%"
+      viewBox="0 0 1080 1920"
+      preserveAspectRatio="xMidYMax meet"
+      style={{ position: "absolute", inset: 0, overflow: "visible" }}
+    >
+      <line x1={x0} y1={y} x2={x1} y2={y} stroke={color("text_secondary")} strokeWidth={4} strokeLinecap="round" opacity={0.55} />
+      {accentPulse ? (
+        <>
+          <line x1={x0} y1={y} x2={r2(pulseX)} y2={y} stroke={accent} strokeWidth={5} strokeLinecap="round" />
+          <circle cx={r2(pulseX)} cy={y} r={7} fill={accent} />
+        </>
       ) : null}
     </svg>
   );

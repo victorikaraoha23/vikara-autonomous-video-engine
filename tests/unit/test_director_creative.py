@@ -126,6 +126,37 @@ class TestPlanCompositionRules:
         with pytest.raises(StoryboardValidationError, match="same composition"):
             validate_plan(plan)
 
+    def test_single_family_format_allows_uniform_scenes(self):
+        plan = enriched_plan()
+        plan["format"] = "history_documentary"
+        plan["spec"]["scenes"] = [
+            {
+                "type": "atmospheric_metaphor",
+                "scene_id": f"scene_{index:03d}",
+                "duration_seconds": 2,
+                "label": f"metaphor {index}",
+                "motif": "waves",
+            }
+            for index in range(1, 5)
+        ]
+        assert validate_plan(plan).format == "history_documentary"
+
+    def test_unknown_format_marker_does_not_exempt_streaks(self):
+        plan = enriched_plan()
+        plan["format"] = "cinematic_universe"
+        plan["spec"]["scenes"] = [
+            {
+                "type": "atmospheric_metaphor",
+                "scene_id": f"scene_{index:03d}",
+                "duration_seconds": 2,
+                "label": f"metaphor {index}",
+                "motif": "waves",
+            }
+            for index in range(1, 4)
+        ]
+        with pytest.raises(StoryboardValidationError, match="same composition"):
+            validate_plan(plan)
+
     def test_two_consecutive_identical_families_allowed(self):
         plan = enriched_plan()
         plan["spec"]["scenes"] = [
