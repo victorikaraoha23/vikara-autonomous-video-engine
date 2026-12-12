@@ -121,6 +121,23 @@ def test_caption_events_word_weighted():
     assert text == "one two three four"
 
 
+def test_caption_chunks_never_break_short_sentences():
+    events = build_caption_events(
+        [
+            CaptionSource(
+                scene_id="scene_001",
+                text="Five years old. No toys, no school, no home. This is childhood.",
+                start_seconds=0.0,
+                duration_seconds=6.0,
+            )
+        ]
+    )
+    texts = [text for _, _, text in events]
+    assert texts[0] == "Five years old."
+    assert texts[1] == "No toys, no school, no home."
+    assert texts[2] == "This is childhood."
+
+
 def test_caption_events_chunk_long_text():
     words = " ".join(f"w{i}" for i in range(16))
     source = CaptionSource(

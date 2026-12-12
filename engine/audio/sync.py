@@ -23,6 +23,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from engine.animation.scene_spec import VideoSpec
 from engine.rendering.ffmpeg import _tool_paths, probe_audio
 
 logger = logging.getLogger(__name__)
@@ -233,3 +234,56 @@ def fit_segment_to_scene(
             f"the {budget:.2f}s scene budget"
         )
     return result
+
+
+SCENE_TAIL_BREATH_SECONDS = 0.4
+MIN_RETIMED_SCENE_SECONDS = 2.5
+LEAD_IN_CAP_SECONDS = 0.2
+LEAD_IN_SCENE_FRACTION = 0.06
+RETIME_EPSILON_SECONDS = 0.1
+
+
+def retime_spec_to_narration(
+    spec: VideoSpec,
+    narration_dir: Path,
+    *,
+    tail_breath_seconds: float = SCENE_TAIL_BREATH_SECONDS,
+    min_scene_seconds: float = MIN_RETIMED_SCENE_SECONDS,
+) -> VideoSpec | None:
+    """Shrink scenes to their narration so scenes cut right after speech.
+
+    Dead air between the end of a scene's narration and the next scene's cut
+    reads as a stalled edit. When voiced narration for a scene is shorter than
+    the scene slot, the scene duration is tightened to lead-in + narration +
+    a short breath, so the cut lands immediately after the line. Scenes without
+    narration audio keep their duration, and scenes are never lengthened.
+
+    Returns a new VideoSpec, or None when every scene already fits its narration.
+    """
+    dumped = spec.model_dump()
+    changed = False
+    for scene in dumped["scenes"]:
+        scene_id = scene["scene_id"]
+        narration_path = narration_dir / f"{scene_id}.mp3"
+        if not narration_path.is_file() or narration_path.stat().st_size == 0:
+            continue
+        try:
+            probed = probe_audio(narration_path)
+        except RuntimeError:
+            continue
+        narration_seconds = float(probed.get("duration_seconds") or 0.0)
+        if narration_seconds <= 0:
+            continue
+        current = float(scene["duration_seconds"])
+        lead_in = min(LEAD_IN_CAP_SECONDS, current * LEAD_IN_SCENE_FRACTION)
+        needed = max(
+            min_scene_seconds,
+            round(lead_in + narration_seconds + tail_breath_seconds, 3),
+        )
+        if needed >= current - RETIME_EPSILON_SECONDS:
+            continue
+        scene["duration_seconds"] = needed
+        changed = True
+    if not changed:
+        return None
+    return VideoSpec.model_validate(dumped)

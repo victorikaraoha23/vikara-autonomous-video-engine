@@ -36,6 +36,26 @@ picture.
 a bubble or object appearing, ding when the insight lands. Silence is fine.
 - The final scene asks the viewer a question (the cta beat)."""
 
+HISTORY_DOCUMENTARY_GUIDANCE = """\
+This is a vertical (TikTok 9:16) stickman history documentary episode:
+- Niche: anthropology and prehistory told as one continuous story about \
+early humans; the viewer should finish feeling smarter, not entertained-only.
+- Look: hand-drawn ink figures on a warm paper world with flat muted scenery \
+(documentary_vignette scenes). Never mix in dark-themed families: one light, \
+clean world end to end.
+- Each scene is ONE vignette: 1-5 figures doing one meaningful activity, one \
+uppercase keyword_label (2-4 words, e.g. THE FIRST TOOLS, HARSH WINTER). \
+The label is the scene's title, not a sentence.
+- Arc: hook (a concrete person, not a topic) -> context chapters -> a \
+turning point -> what it meant for us -> a closing question. \
+Chapters feel like pages of an illustrated book.
+- 5.0-8.0 second scenes; 45-100 seconds total. Narration at 130-150 wpm, \
+warm and curious; about 14-24 words per scene. Narration adds meaning the \
+drawing cannot show; never describe the picture.
+- Props come from the scene's world (fire, tent, basket, spear); at most two \
+per scene. One idea per screen; empty space is part of the style.
+- The final scene hands the viewer a question worth answering in comments."""
+
 FORMATS: dict[str, DirectorFormat] = {
     "standard": DirectorFormat(
         name="standard",
@@ -51,9 +71,18 @@ FORMATS: dict[str, DirectorFormat] = {
         max_scene_seconds=4.0,
         guidance=SHORT_EXPLAINER_GUIDANCE,
     ),
+    "history_documentary": DirectorFormat(
+        name="history_documentary",
+        default_target_seconds=90.0,
+        min_scene_seconds=5.0,
+        max_scene_seconds=8.0,
+        guidance=HISTORY_DOCUMENTARY_GUIDANCE,
+    ),
 }
 
 FORMAT_NAMES: tuple[str, ...] = tuple(FORMATS)
+
+SINGLE_FAMILY_FORMATS: frozenset[str] = frozenset({"history_documentary"})
 
 
 def get_format(name: str) -> DirectorFormat:

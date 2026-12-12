@@ -2,6 +2,7 @@ import React from "react";
 import { Composition } from "remotion";
 import { SceneClip, type SceneProps } from "./SceneClip";
 import { FamilyScene, type FamilySceneProps } from "./FamilyScene";
+import { DocumentaryScene, type DocumentarySceneProps } from "./DocumentaryScene";
 
 const defaultSceneProps: SceneProps = {
   scene: {
@@ -32,6 +33,34 @@ const defaultFamilyProps: FamilySceneProps = {
   width: 1080,
   height: 1920,
 };
+
+const defaultDocumentaryProps: DocumentarySceneProps = {
+  scene: {
+    scene_id: "scene_001",
+    type: "documentary_vignette",
+    duration_seconds: 6,
+    keyword_label: "CHILDHOOD 50,000 YEARS AGO",
+    environment: "field",
+    figures: [{ action: "walking", pose: "standing", garment: "hide" }],
+    props: [],
+    label: null,
+  },
+  fps: 30,
+  width: 1080,
+  height: 1920,
+};
+
+function documentaryMetadata({ props }: { props: DocumentarySceneProps }) {
+  return {
+    durationInFrames: Math.max(
+      1,
+      Math.round(props.scene.duration_seconds * props.fps),
+    ),
+    fps: props.fps,
+    width: props.width,
+    height: props.height,
+  };
+}
 
 function familyMetadata({ props }: { props: FamilySceneProps }) {
   return {
@@ -74,6 +103,16 @@ export const RemotionRoot: React.FC = () => (
       height={1920}
       defaultProps={defaultFamilyProps}
       calculateMetadata={familyMetadata}
+    />
+    <Composition
+      id="DocumentaryScene"
+      component={DocumentaryScene}
+      durationInFrames={180}
+      fps={30}
+      width={1080}
+      height={1920}
+      defaultProps={defaultDocumentaryProps}
+      calculateMetadata={documentaryMetadata}
     />
   </>
 );

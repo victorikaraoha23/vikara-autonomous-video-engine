@@ -34,7 +34,7 @@ COLOR_TREATMENTS = Literal[
 FALLBACK_FAMILY_NAMES = Literal[
     "cinematic_hook", "kinetic_type", "concept_diagram", "process_flow",
     "comparison", "quote_insight", "atmospheric_metaphor", "infographic",
-    "character_scene", "environment_scene",
+    "character_scene", "environment_scene", "documentary_vignette",
 ]
 
 
@@ -333,6 +333,47 @@ class CharacterScene(SceneFamilyBase):
         return self
 
 
+class DocumentaryFigure(BaseModel):
+    """One black-ink figure in a documentary vignette, placed by the renderer."""
+
+    action: Literal[
+        "idle",
+        "walking",
+        "running",
+        "hesitating",
+        "reaching",
+        "turning",
+        "pointing",
+        "presenting",
+        "thinking",
+        "celebrating",
+    ] = "idle"
+    pose: Literal["standing", "sitting", "hunched"] = "standing"
+    garment: Literal["hide", "none"] = "hide"
+
+
+class DocumentaryVignetteScene(SceneFamilyBase):
+    """One hand-drawn vignette of a long-form documentary: black-ink figures
+    acting out a moment inside a flat-colour world, under an uppercase
+    keyword label (HARSH WINTER, THE FIRST TOOLS)."""
+
+    type: Literal["documentary_vignette"] = "documentary_vignette"
+    label: str | None = Field(default=None, max_length=120)
+    keyword_label: str = Field(min_length=2, max_length=36)
+    environment: Literal["field", "forest", "camp", "cave", "winter", "river"] = "field"
+    figures: list[DocumentaryFigure] = Field(min_length=1, max_length=5)
+    props: list[Literal["fire", "tent", "basket", "rock", "tree", "spear"]] = Field(
+        default_factory=list, max_length=4
+    )
+
+    @field_validator("keyword_label")
+    @classmethod
+    def check_keyword_label(cls, value: str) -> str:
+        if value != value.upper():
+            raise ValueError("keyword_label must be uppercase")
+        return value
+
+
 class EnvironmentScene(SceneFamilyBase):
     """The space itself carries the meaning: corridors, mazes, expanding rooms."""
 
@@ -369,6 +410,7 @@ FAMILY_TYPES: dict[str, type[BaseModel]] = {
         InfographicScene,
         CharacterScene,
         EnvironmentScene,
+        DocumentaryVignetteScene,
     )
 }
 

@@ -14,6 +14,7 @@ from engine.animation.families import (
     ProcessFlowScene,
     CharacterScene,
     EnvironmentScene,
+    DocumentaryVignetteScene,
     QuoteInsightScene,
     SceneStoryMetadata,
 )
@@ -101,6 +102,7 @@ FALLBACK_SCENE_TYPES = Union[
     AtmosphericMetaphorScene,
     InfographicScene,
     CharacterScene,
+    DocumentaryVignetteScene,
     EnvironmentScene,
 ]
 
@@ -148,6 +150,7 @@ Scene = Union[
     InfographicScene,
     CharacterScene,
     EnvironmentScene,
+    DocumentaryVignetteScene,
 ]
 
 

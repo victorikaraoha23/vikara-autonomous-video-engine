@@ -109,14 +109,14 @@ def plan_job_audio(
             "start_seconds": start,
             "scene_duration_seconds": round(scene_duration, 3),
         }
-        if provider is None:
-            entry.update(status="skipped", reason="no narration provider configured")
-            segment_entries.append(entry)
-            continue
         reused = _reuse_existing(target)
         if reused is not None:
             entry.update(reused=True, **reused)
             sync = fit_segment_to_scene(target, scene_duration, lead_in=lead_in)
+        elif provider is None:
+            entry.update(status="skipped", reason="no narration provider configured")
+            segment_entries.append(entry)
+            continue
         else:
             file_path, probed = _speak_with_retries(
                 provider, segment.text, target, delivery_voice, delivery_speed
@@ -168,8 +168,6 @@ def plan_job_audio(
                 for item in declared:
                     events.append((item.event, scene_start + scene_duration * item.at))
             elif not declared_silence:
-                if scene_index > 0:
-                    events.append(("whoosh", scene_start + 0.03))
                 if scene.type == "cinematic_hook":
                     events.append(("impact", scene_start + 0.05))
                 elif scene.type == "concept_diagram":
