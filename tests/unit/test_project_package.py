@@ -68,7 +68,7 @@ def test_rejects_missing_entry_point():
         for item in source.infolist():
             if item.filename != "src/index.ts":
                 target.writestr(item, source.read(item.filename))
-    with pytest.raises(ProjectPackageError, match="entry.ts"):
+    with pytest.raises(ProjectPackageError, match="src/index.ts"):
         validate_project_archive(buffer.getvalue())
 
 
