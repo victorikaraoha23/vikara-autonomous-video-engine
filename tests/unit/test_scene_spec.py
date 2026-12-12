@@ -88,7 +88,6 @@ def test_rejects_bad_color():
         BlenderScene.model_validate(_blender(objects=[{"asset_id": "o", "color_role": "hot_pink"}]))
 
 
-
 def test_legacy_raw_blender_colors_do_not_override_brand_roles():
     scene = BlenderScene.model_validate(
         _blender(
@@ -126,7 +125,6 @@ def test_blender_fallback_accepts_every_declared_family(fallback_type):
         _blender(fallback_family=fallback_type)
     )
     assert scene.fallback_family == fallback_type
-
 
 
 def test_character_action_track_accepts_ordered_timed_cues():
@@ -168,7 +166,6 @@ def test_character_action_track_rejects_unsupported_action_and_excess_cues():
         )
 
 
-
 def test_character_phone_interaction_accepts_valid_timing():
     character = CharacterSpec.model_validate(
         {
@@ -208,7 +205,7 @@ def test_character_phone_interaction_requires_stickman():
                 "style": "flat_cartoon",
                 "prop_interaction": {
                     "grasp_at": 0.3,
-                    "release_at": 0.8,
+                    "release_at": 0.6,
                 },
             }
         )
