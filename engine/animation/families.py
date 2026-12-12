@@ -374,6 +374,11 @@ class CharacterScene(SceneFamilyBase):
             raise ValueError("at most one accented figure per scene (one accent, one meaning)")
         if self.joined_hands and len(cast) < 2:
             raise ValueError("joined_hands needs at least two figures")
+        if self.characters and (
+            self.character.prop_interaction is not None
+            or any(spec.prop_interaction is not None for spec in self.characters)
+        ):
+            raise ValueError("prop_interaction currently supports a single character scene only")
         if self.accent_pulse and not self.system_line:
             raise ValueError("accent_pulse requires system_line")
         if self.joined_hands and any(spec.style != "stickman" for spec in cast):
