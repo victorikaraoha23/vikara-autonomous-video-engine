@@ -76,7 +76,7 @@ Keep legacy source available until the new project runner passes the benchmark a
 - [x] Rebuild branch created from archived baseline.
 - [x] Cleanup plan recorded.
 - [ ] Full dependency and deployment reference audit.
-- [ ] New package schema and validation.
+- [x] Initial project manifest schema and ZIP validation added (CI verification pending).
 - [ ] Project intake.
 - [ ] Isolated runner.
 - [ ] Media pipeline and artifact contract.
