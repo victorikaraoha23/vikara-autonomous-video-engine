@@ -10,6 +10,17 @@
 - Remotion contains useful Stickman-specific foundations (`components/characters.tsx`, `components/ink-motion/*`, `FamilyScene.tsx`, `DocumentaryScene.tsx`, `InkLocomotionBenchmark.tsx`) alongside generic diagrams, infographics, typography, and other scene-family components. These must be traced before removal.
 - Blender has two scripts: `build_and_render.py` and `build_asset.py`. Their contracts must be inspected before deciding which one becomes the canonical environment renderer.
 
+## Critical 2.5D capability gap
+
+The current code does **not** implement the agreed Stickman production look end-to-end.
+
+- `blender/scripts/build_and_render.py` renders a small set of abstract motifs (generic objects, thought loop, neural network, maze, time-perception dial). It does not build the required low-poly apartment, corridor, subway, school, hospital, cabin, plane, office, or motel environments. It does not contain a Stickman character rig.
+- `engine/rendering/blender_renderer.py` is coupled to the old Loop Lore brand tokens and generic `BlenderScene` schema. It is not a reusable Stickman environment renderer yet.
+- Remotion's `DocumentaryScene.tsx` is a flat illustrated prehistoric documentary scene. It is not the cinematic thriller style.
+- Remotion's `FamilyScene.tsx` contains a useful procedural stickman rig and action system, but its `EnvironmentView` is also drawn in 2D. It does not composite a real Blender-rendered 3D environment.
+- The Remotion character rig and Ink Motion gait solver are the strongest reusable foundations. Preserve and isolate these rather than preserving the generic family renderer wholesale.
+- The intended integration should render a 3D environment/camera pass in Blender, then composite transparent 2D stickman character passes and 2D HUD/captions in Remotion. FFmpeg should assemble and encode the final deliverable. This is the target to validate with a minimal test scene before scaling the environment library.
+
 ## Confirmed obsolete execution architecture
 
 The `engine/projects` package implemented ZIP intake for arbitrary Remotion/TypeScript projects and a generic project runner protocol. It is incompatible with the new data-only Stickman job contract and was not imported by the active API/worker runtime. Its two unit tests and runner-isolation design document were removed in this cleanup slice.
