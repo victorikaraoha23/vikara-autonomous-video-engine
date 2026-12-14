@@ -50,13 +50,17 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
                 "environment": scene.environment.value, "lighting": scene.lighting.value,
                 "camera": scene.camera.value, "frames": scene.duration_frames, "fps": spec.fps,
             }), encoding="utf-8")
-            await run_process([
+            blender_log = await run_process([
                 os.environ.get("BLENDER_BIN", "blender"), "--background", "--python",
                 str(Path("blender/render_environment.py").resolve()), "--",
                 str(props_file), str(output),
             ], cwd=Path.cwd(), timeout=900)
             if not output.is_file():
-                raise RenderError(f"Blender did not produce scene media for {scene.id}")
+                found = sorted(p.name for p in work_dir.glob(f"{scene.id}*"))
+                raise RenderError(
+                    f"Blender produced no expected MP4 for {scene.id}; "
+                    f"files={found}; log={blender_log[-1500:]}"
+                )
             shutil.copy2(output, public_job_dir / output.name)
             scene_media.append({
                 "id": scene.id, "src": f"jobs/{spec.job_id}/{output.name}",

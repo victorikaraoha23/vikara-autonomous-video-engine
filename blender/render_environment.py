@@ -100,7 +100,7 @@ def build(props, output_path):
     scene.render.ffmpeg.format = "MPEG4"
     scene.render.ffmpeg.codec = "H264"
     scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
-    scene.render.filepath = str(output_path)
+    scene.render.filepath = str(output_path.with_suffix(""))
     scene.view_settings.view_transform = "AgX"
 
 
