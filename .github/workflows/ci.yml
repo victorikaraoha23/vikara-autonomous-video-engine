@@ -3,6 +3,8 @@ on:
   push:
     branches: ["**"]
   pull_request:
+permissions:
+  contents: read
 jobs:
   python:
     runs-on: ubuntu-latest
@@ -12,7 +14,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
-      - run: ruff check openmontage tests
+      - run: ruff check openmontage tests blender/render_environment.py
+      - run: python -m py_compile blender/render_environment.py
       - run: pytest
   renderer:
     runs-on: ubuntu-latest
@@ -23,3 +26,4 @@ jobs:
           node-version: "20"
       - run: cd renderer && npm install
       - run: cd renderer && npm run typecheck
+      - run: cd renderer && npx remotion compositions src/index.ts
