@@ -23,12 +23,14 @@ py -3.11 -m venv .venv
 pip install -e ".[dev]"
 cd renderer
 npm install
+npx remotion browser ensure
 cd ..
 Copy-Item .env.example .env
-uvicorn openmontage.api:app --host 127.0.0.1 --port 8000
 ```
 
-Set a random `OPENMONTAGE_API_TOKEN` of at least 32 characters in `.env`. Submit JSON to `POST /v1/jobs` with `Authorization: Bearer <token>`. See `docs/job-contract.md`.
+Set a random `OPENMONTAGE_API_TOKEN` of at least 32 characters in `.env`. Start the API with `uvicorn openmontage.api:app --host 127.0.0.1 --port 8000 --env-file .env`. Then run `$env:OPENMONTAGE_API_TOKEN = "your-32-plus-character-secret"` and `.scripts\render-local-pilot.ps1`.
+
+See `docs/job-contract.md` for the JSON API contract.
 
 ## Rebuild gate
-This is a clean, un-deployed baseline. Do not deploy to Modal or connect R2 until a real local Blender → Remotion → FFmpeg render, frame inspection and technical QA all pass. The initial procedural environment builder is a foundation, not proof of final cinematic quality.
+This is a clean, un-deployed baseline. CI runs a short Blender → Remotion → FFmpeg render smoke test. The real 60–90 second visual benchmark and frame-by-frame quality review must still pass before Modal or R2 deployment. The procedural environment builder is a foundation, not proof of final cinematic quality.

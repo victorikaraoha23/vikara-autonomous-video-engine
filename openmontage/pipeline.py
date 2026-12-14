@@ -57,8 +57,7 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
             ], cwd=Path.cwd(), timeout=900)
             if not output.is_file():
                 raise RenderError(f"Blender did not produce scene media for {scene.id}")
-            public_video = public_job_dir / output.name
-            shutil.copy2(output, public_video)
+            shutil.copy2(output, public_job_dir / output.name)
             scene_media.append({
                 "id": scene.id, "src": f"jobs/{spec.job_id}/{output.name}",
                 "from": cursor, "duration": scene.duration_frames,
@@ -102,15 +101,19 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
 
         probe = await run_process([
             os.environ.get("FFPROBE_BIN", "ffprobe"), "-v", "error",
-            "-show_entries", "stream=codec_name,width,height,r_frame_rate:format=duration",
+            "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate:format=duration",
             "-of", "json", str(final_path),
         ], cwd=Path.cwd(), timeout=60)
         metadata = json.loads(probe)
         streams = metadata.get("streams", [])
-        if not streams or streams[0].get("width") != 1080 or streams[0].get("height") != 1920:
+        video = next((s for s in streams if s.get("codec_type") == "video"), None)
+        audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+        if not video or video.get("width") != 1080 or video.get("height") != 1920:
             raise RenderError("technical QA failed: expected 1080x1920 video stream")
-        if streams[0].get("r_frame_rate") != "30/1" or streams[0].get("codec_name") != "h264":
+        if video.get("r_frame_rate") != "30/1" or video.get("codec_name") != "h264":
             raise RenderError("technical QA failed: expected H.264 at 30 FPS")
+        if spec.narration_asset_key and not audio_stream:
+            raise RenderError("technical QA failed: narration audio stream is missing")
         actual_duration = float(metadata.get("format", {}).get("duration", 0))
         if abs(actual_duration - spec.total_frames / spec.fps) > 0.25:
             raise RenderError("technical QA failed: output duration differs from requested timeline")
