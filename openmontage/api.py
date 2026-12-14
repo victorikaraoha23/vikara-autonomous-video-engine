@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import hmac
 import os
+import re
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, status
@@ -13,6 +15,8 @@ from .store import JobStore
 
 DATA_DIR = Path(os.environ.get("OPENMONTAGE_DATA_DIR", "./var")).resolve()
 store = JobStore(DATA_DIR / "jobs")
+MAX_CONCURRENT_JOBS = max(1, min(int(os.environ.get("MAX_CONCURRENT_JOBS", "1")), 4))
+job_semaphore = asyncio.Semaphore(MAX_CONCURRENT_JOBS)
 app = FastAPI(title="OpenMontage Stickman Render API", version="1.0.0")
 
 
@@ -28,9 +32,21 @@ def require_token(authorization: str | None) -> None:
     expected = os.environ.get("OPENMONTAGE_API_TOKEN", "")
     if len(expected) < 32:
         raise HTTPException(status_code=503, detail="API token is not configured securely")
-    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="bearer token required")
+    supplied = authorization[7:].strip()
     if not hmac.compare_digest(supplied, expected):
         raise HTTPException(status_code=401, detail="invalid bearer token")
+
+
+def validate_job_id(job_id: str) -> None:
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", job_id):
+        raise HTTPException(status_code=404, detail="job not found")
+
+
+async def execute_queued_job(spec: JobSpec) -> None:
+    async with job_semaphore:
+        await render_job(spec, store, DATA_DIR)
 
 
 @app.get("/health")
@@ -46,13 +62,14 @@ async def create_job(spec: JobSpec, background_tasks: BackgroundTasks,
         store.create(spec.job_id, spec.model_dump(mode="json"))
     except FileExistsError:
         raise HTTPException(status_code=409, detail="job_id already exists") from None
-    background_tasks.add_task(render_job, spec, store, DATA_DIR)
+    background_tasks.add_task(execute_queued_job, spec)
     return JobAccepted(job_id=spec.job_id, status="queued", status_url=f"/v1/jobs/{spec.job_id}")
 
 
 @app.get("/v1/jobs/{job_id}", response_model=JobStatus)
 async def get_job(job_id: str, authorization: str | None = Header(default=None)):
     require_token(authorization)
+    validate_job_id(job_id)
     record = store.get(job_id)
     if not record:
         raise HTTPException(status_code=404, detail="job not found")
@@ -62,6 +79,7 @@ async def get_job(job_id: str, authorization: str | None = Header(default=None))
 @app.get("/v1/jobs/{job_id}/artifact")
 async def get_artifact(job_id: str, authorization: str | None = Header(default=None)):
     require_token(authorization)
+    validate_job_id(job_id)
     record = store.get(job_id)
     if not record:
         raise HTTPException(status_code=404, detail="job not found")

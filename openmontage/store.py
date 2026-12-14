@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 from typing import Any
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class JobStore:
@@ -22,6 +23,8 @@ class JobStore:
         self._lock = RLock()
 
     def _path(self, job_id: str) -> Path:
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", job_id):
+            raise ValueError("invalid job id")
         return self.root / f"{job_id}.json"
 
     def create(self, job_id: str, spec: dict[str, Any]) -> dict[str, Any]:

@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
+import { AbsoluteFill, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from "remotion";
 
 type Character = { id: string; action: string; x: number; y: number; scale: number; facing: string; is_lead: boolean };
 type Caption = { text: string; start_frame: number; end_frame: number };
@@ -34,7 +34,7 @@ const SceneLayer: React.FC<{ scene: Scene }> = ({ scene }) => {
   const frame = useCurrentFrame();
   const caption = scene.captions.find(c => frame >= c.start_frame && frame < c.end_frame);
   return <AbsoluteFill>
-    <OffthreadVideo src={scene.src} muted />
+    <OffthreadVideo src={staticFile(scene.src)} muted />
     {scene.characters.map(c => <Stickman key={c.id} character={c} />)}
     <div style={{ position: "absolute", top: 72, left: 64, right: 64, display: "flex", justifyContent: "space-between", color: "white", fontFamily: "Arial", fontSize: 27, fontWeight: 700, textShadow: "0 2px 8px #000" }}>
       <span>LOOP LORE</span><span>{scene.hudLocation ?? ""} {scene.hudTime ?? ""}</span>

@@ -5,6 +5,7 @@ __pycache__/
 node_modules/
 renderer/node_modules/
 renderer/out/
+renderer/public/jobs/
 var/
 renders/
 *.blend1

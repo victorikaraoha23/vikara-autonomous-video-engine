@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
 from pathlib import Path
 
 from .schemas import JobSpec
@@ -34,10 +35,12 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
     job_dir = data_dir / "jobs" / spec.job_id
     work_dir = job_dir / "work"
     work_dir.mkdir(parents=True, exist_ok=True)
-    store.update(spec.job_id, status="rendering", progress=0.01)
     renderer_dir = Path(os.environ.get("RENDERER_DIR", "renderer")).resolve()
+    public_job_dir = renderer_dir / "public" / "jobs" / spec.job_id
+    public_job_dir.mkdir(parents=True, exist_ok=True)
     scene_media: list[dict] = []
     cursor = 0
+    store.update(spec.job_id, status="rendering", progress=0.01)
 
     try:
         for index, scene in enumerate(spec.scenes):
@@ -52,9 +55,11 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
                 str(Path("blender/render_environment.py").resolve()), "--",
                 str(props_file), str(output),
             ], cwd=Path.cwd(), timeout=900)
+            public_video = public_job_dir / output.name
+            shutil.copy2(output, public_video)
             scene_media.append({
-                "id": scene.id, "src": str(output.resolve()), "from": cursor,
-                "duration": scene.duration_frames,
+                "id": scene.id, "src": f"jobs/{spec.job_id}/{output.name}",
+                "from": cursor, "duration": scene.duration_frames,
                 "characters": [c.model_dump(mode="json") for c in scene.characters],
                 "captions": [c.model_dump(mode="json") for c in scene.captions],
                 "hudLocation": scene.hud_location, "hudTime": scene.hud_time,
@@ -77,34 +82,40 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
         store.update(spec.job_id, progress=0.82)
 
         final_path = job_dir / "final.mp4"
+        duration = f"{spec.total_frames / spec.fps:.3f}"
         command = [os.environ.get("FFMPEG_BIN", "ffmpeg"), "-y", "-i", str(silent_video)]
         if spec.narration_asset_key:
             root = Path(os.environ.get("OPENMONTAGE_ASSETS_DIR", "assets")).resolve()
             audio = (root / spec.narration_asset_key).resolve()
             if root not in audio.parents or not audio.is_file():
                 raise RenderError("narration asset key is missing or outside the assets directory")
-            command += ["-i", str(audio), "-map", "0:v:0", "-map", "1:a:0", "-shortest"]
+            command += ["-i", str(audio), "-map", "0:v:0", "-map", "1:a:0",
+                        "-af", "apad", "-t", duration, "-c:a", "aac", "-b:a", "192k"]
         else:
-            command += ["-map", "0:v:0"]
-        command += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
-        if spec.narration_asset_key:
-            command += ["-c:a", "aac", "-b:a", "192k"]
-        command += [str(final_path)]
+            command += ["-map", "0:v:0", "-t", duration]
+        command += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                    str(final_path)]
         await run_process(command, cwd=Path.cwd(), timeout=900)
 
         probe = await run_process([
             os.environ.get("FFPROBE_BIN", "ffprobe"), "-v", "error",
-            "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate",
+            "-show_entries", "stream=codec_name,width,height,r_frame_rate:format=duration",
             "-of", "json", str(final_path),
         ], cwd=Path.cwd(), timeout=60)
-        streams = json.loads(probe).get("streams", [])
+        metadata = json.loads(probe)
+        streams = metadata.get("streams", [])
         if not streams or streams[0].get("width") != 1080 or streams[0].get("height") != 1920:
             raise RenderError("technical QA failed: expected 1080x1920 video stream")
-        if streams[0].get("r_frame_rate") != "30/1":
-            raise RenderError("technical QA failed: expected 30 FPS")
+        if streams[0].get("r_frame_rate") != "30/1" or streams[0].get("codec_name") != "h264":
+            raise RenderError("technical QA failed: expected H.264 at 30 FPS")
+        actual_duration = float(metadata.get("format", {}).get("duration", 0))
+        if abs(actual_duration - spec.total_frames / spec.fps) > 0.25:
+            raise RenderError("technical QA failed: output duration differs from requested timeline")
         store.update(spec.job_id, status="succeeded", progress=1.0,
                      artifact_key=str(final_path.relative_to(data_dir)))
     except Exception as exc:
         store.update(spec.job_id, status="failed", error_code="RENDER_FAILED",
                      error_message=str(exc)[:1000])
         raise
+    finally:
+        shutil.rmtree(public_job_dir, ignore_errors=True)
