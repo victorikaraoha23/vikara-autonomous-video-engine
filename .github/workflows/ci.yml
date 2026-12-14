@@ -20,7 +20,7 @@ jobs:
       - name: Install system render tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender ffmpeg
+          sudo apt-get install -y blender ffmpeg libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxfixes3 libxkbcommon0
       - name: Install Python dependencies
         run: pip install -e ".[dev]"
       - name: Python static checks
