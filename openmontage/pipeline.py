@@ -55,6 +55,8 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
                 str(Path("blender/render_environment.py").resolve()), "--",
                 str(props_file), str(output),
             ], cwd=Path.cwd(), timeout=900)
+            if not output.is_file():
+                raise RenderError(f"Blender did not produce scene media for {scene.id}")
             public_video = public_job_dir / output.name
             shutil.copy2(output, public_video)
             scene_media.append({
@@ -77,8 +79,9 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
             "npm", "exec", "--", "remotion", "render", "src/index.ts",
             "StickmanFilm", str(silent_video), f"--props={props_file}",
             "--codec=h264", "--fps=30", "--width=1080", "--height=1920",
-            f"--duration-in-frames={spec.total_frames}",
         ], cwd=renderer_dir, timeout=1800)
+        if not silent_video.is_file():
+            raise RenderError("Remotion did not produce the composited picture")
         store.update(spec.job_id, progress=0.82)
 
         final_path = job_dir / "final.mp4"

@@ -6,24 +6,37 @@ on:
 permissions:
   contents: read
 jobs:
-  python:
-    runs-on: ubuntu-latest
+  checks-and-render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -e ".[dev]"
-      - run: ruff check openmontage tests blender/render_environment.py
-      - run: python -m py_compile blender/render_environment.py
-      - run: pytest
-  renderer:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - run: cd renderer && npm install
-      - run: cd renderer && npm run typecheck
-      - run: cd renderer && npx remotion compositions src/index.ts
+      - name: Install system render tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
+      - name: Install Python dependencies
+        run: pip install -e ".[dev]"
+      - name: Python static checks
+        run: |
+          ruff check openmontage tests blender/render_environment.py scripts/smoke_render.py
+          python -m py_compile blender/render_environment.py scripts/smoke_render.py
+      - name: Python unit tests
+        run: pytest
+      - name: Install Remotion dependencies
+        working-directory: renderer
+        run: npm install
+      - name: Type-check Remotion
+        working-directory: renderer
+        run: npm run typecheck
+      - name: Ensure headless browser
+        working-directory: renderer
+        run: npx remotion browser ensure
+      - name: Render full Blender-Remotion-FFmpeg smoke scene
+        run: python scripts/smoke_render.py
