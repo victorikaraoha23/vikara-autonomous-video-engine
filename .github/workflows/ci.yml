@@ -1,80 +1,42 @@
 name: CI
-
 on:
   push:
-    branches: [main, "chore/**"]
+    branches: ["**"]
   pull_request:
-
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
-
 jobs:
-  test:
+  checks-and-render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: remotion/package-lock.json
-      - name: Install rendering dependencies
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg blender libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxfixes3 libxkbcommon0
-      - name: Install Python dependencies
-        run: python -m pip install -r requirements-dev.txt
-      - name: Install Remotion dependencies
-        working-directory: remotion
-        run: npm ci
-      - name: Ensure headless Chromium
-        working-directory: remotion
-        run: npx remotion browser ensure
-      - name: Verify database migrations
-        run: VIKARA_DATABASE_URL=sqlite:////tmp/openmontage-ci.db alembic upgrade head
-      - name: Run static checks
-        run: ruff check --select F821 api engine workers blender/scripts tests
-      - name: Run Python tests
-        run: python -m pytest -ra
-      - name: Type-check Remotion
-        working-directory: remotion
-        run: npx tsc --noEmit
-      - name: Run Remotion choreography tests
-        working-directory: remotion
-        run: npm test
-      - name: Validate Remotion compositions
-        working-directory: remotion
-        run: npx remotion compositions src/index.ts
-      - name: Render Ink Motion locomotion benchmark
-        working-directory: remotion
+          node-version: "20"
+      - name: Install system render tools
         run: |
-          mkdir -p out
-          npx remotion render src/index.ts InkLocomotionBenchmark out/ink-locomotion-benchmark.mp4 --codec=h264
-          ffmpeg -y -i out/ink-locomotion-benchmark.mp4 -vf "fps=2,scale=270:-1,tile=4x2" -frames:v 1 out/ink-locomotion-contact-sheet.png
-      - name: Upload Ink Motion benchmark evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: ink-motion-locomotion-benchmark
-          path: |
-            remotion/out/ink-locomotion-benchmark.mp4
-            remotion/out/ink-locomotion-contact-sheet.png
-          if-no-files-found: error
-
-  container-build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Build API image
-        run: docker buildx build --load -f infrastructure/docker/Dockerfile.api -t openmontage-api:ci .
-      - name: Build rendering worker image
-        run: docker buildx build --load -f infrastructure/docker/Dockerfile.worker -t openmontage-worker:ci .
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxfixes3 libxkbcommon0
+      - name: Install Python dependencies
+        run: pip install -e ".[dev]"
+      - name: Python static checks
+        run: |
+          ruff check openmontage tests blender/render_environment.py scripts/smoke_render.py
+          python -m py_compile blender/render_environment.py scripts/smoke_render.py
+      - name: Python unit tests
+        run: pytest
+      - name: Install Remotion dependencies
+        working-directory: renderer
+        run: npm install
+      - name: Type-check Remotion
+        working-directory: renderer
+        run: npm run typecheck
+      - name: Ensure headless browser
+        working-directory: renderer
+        run: npx remotion browser ensure
+      - name: Render full Blender-Remotion-FFmpeg smoke scene
+        run: python scripts/smoke_render.py

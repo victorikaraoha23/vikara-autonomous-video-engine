@@ -1,0 +1,1 @@
+"""OpenMontage Stickman rendering engine."""
