@@ -56,11 +56,24 @@ async def render_job(spec: JobSpec, store: JobStore, data_dir: Path) -> None:
                 str(props_file), str(output),
             ], cwd=Path.cwd(), timeout=900)
             if not output.is_file():
-                found = sorted(p.name for p in work_dir.glob(f"{scene.id}*"))
-                raise RenderError(
-                    f"Blender produced no expected MP4 for {scene.id}; "
-                    f"files={found}; log={blender_log[-1500:]}"
+                # Blender may append an animation frame-range suffix to FFmpeg
+                # output names (for example: scene0001-0045.mp4). Normalize the
+                # single matching render to the deterministic scene filename.
+                candidates = sorted(
+                    p for p in work_dir.glob(f"{scene.id}*.mp4")
+                    if p.is_file() and p != output
                 )
+                if len(candidates) == 1:
+                    candidates[0].replace(output)
+                else:
+                    found = sorted(p.name for p in work_dir.glob(f"{scene.id}*"))
+                    raise RenderError(
+                        f"Blender produced no unambiguous MP4 for {scene.id}; "
+                        f"candidates={[p.name for p in candidates]}; "
+                        f"files={found}; log={blender_log[-1500:]}"
+                    )
+            if output.stat().st_size < 10_000:
+                raise RenderError(f"Blender output for {scene.id} is unexpectedly small")
             shutil.copy2(output, public_job_dir / output.name)
             scene_media.append({
                 "id": scene.id, "src": f"jobs/{spec.job_id}/{output.name}",
